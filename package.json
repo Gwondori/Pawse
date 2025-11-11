@@ -5,6 +5,7 @@
     "type": "module",
     "scripts": {
         "chprname": "node chnm.js",
+        "chicon": "node genicns.js",
         "dev": "vite",
         "build": "tsc && vite build",
         "preview": "vite preview",
