@@ -10,6 +10,7 @@
         "build": "tsc && vite build",
         "preview": "vite preview",
         "tauri": "tauri",
+        "clean": "rm -rf node_modules dist && cargo clean --manifest-path src-tauri/Cargo.toml",
         "test": "vitest",
         "test:rust": "cd src-tauri && cargo test"
     },
