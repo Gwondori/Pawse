@@ -64,8 +64,10 @@ pub(crate) fn setup(log_file: PathBuf) -> Result<(), fern::InitError> {
                 buf.push(entry.clone());
             }
 
-            if let Some(handle) = APP_HANDLE.get() {
-                let _ = handle.emit("log-entry", entry);
+            if let Some(handle) = APP_HANDLE.get().cloned() {
+                tauri::async_runtime::spawn(async move {
+                    let _ = handle.emit("log-entry", entry);
+                });
             }
         }))
         .apply()?;
