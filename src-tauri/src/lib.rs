@@ -1,5 +1,9 @@
 pub(crate) mod logger;
 
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 const LOG_WINDOW_LABEL: &str = "log-viewer";
@@ -49,23 +53,33 @@ pub fn run() {
             .visible(false)
             .build()?;
 
-            // Intercept the close button so the window hides instead of being
-            // destroyed — keeps the pre-created window alive for reuse.
+            // Shared flag: when the main window is closing, let the log viewer
+            // close naturally so WebView2 can clean up (avoids Chrome_WidgetWin
+            // unregister error on Windows).
+            let shutting_down = Arc::new(AtomicBool::new(false));
+
             let win = log_window.clone();
+            let shutting_down_ref = shutting_down.clone();
             log_window.on_window_event(move |event| {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    let _ = win.hide();
+                    if shutting_down_ref.load(Ordering::Relaxed) {
+                        // App is exiting — allow natural close so WebView2 cleans up.
+                    } else {
+                        api.prevent_close();
+                        let _ = win.hide();
+                    }
                 }
             });
 
-            // Exit the process when the main window is closed. The hidden log
-            // viewer window would otherwise keep the event loop alive forever.
-            let handle = app.handle().clone();
+            // When the main window is destroyed, signal shutdown and close the
+            // log viewer normally. The event loop then exits once both windows
+            // are destroyed, without needing an explicit exit() call.
+            let log_win = log_window.clone();
             if let Some(main_window) = app.get_webview_window("main") {
                 main_window.on_window_event(move |event| {
                     if let tauri::WindowEvent::Destroyed = event {
-                        handle.exit(0);
+                        shutting_down.store(true, Ordering::Relaxed);
+                        let _ = log_win.close();
                     }
                 });
             }
