@@ -39,7 +39,7 @@ pub fn run() {
             // WebView2 initialises on the main thread before the event loop
             // starts. Creating it later from an IPC command handler deadlocks
             // on Windows (wry#583).
-            WebviewWindowBuilder::new(
+            let log_window = WebviewWindowBuilder::new(
                 app,
                 LOG_WINDOW_LABEL,
                 WebviewUrl::App("/log-viewer".into()),
@@ -48,6 +48,16 @@ pub fn run() {
             .inner_size(900.0, 550.0)
             .visible(false)
             .build()?;
+
+            // Intercept the close button so the window hides instead of being
+            // destroyed — keeps the pre-created window alive for reuse.
+            let win = log_window.clone();
+            log_window.on_window_event(move |event| {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = win.hide();
+                }
+            });
 
             log::info!("Application started");
             Ok(())
