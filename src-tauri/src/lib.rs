@@ -14,35 +14,14 @@ fn test_rust_log() {
 
 #[tauri::command]
 fn toggle_log_window(app: AppHandle) {
-    // Window operations (especially WebView2 creation) must run on the main
-    // thread on Windows to avoid a deadlock in create_controller.
-    // See: https://github.com/tauri-apps/wry/issues/583
-    let handle = app.clone();
-    let _ = app.run_on_main_thread(move || {
-        match handle.get_webview_window(LOG_WINDOW_LABEL) {
-            Some(window) => {
-                if window.is_visible().unwrap_or(false) {
-                    let _ = window.hide();
-                } else {
-                    let _ = window.show();
-                    let _ = window.set_focus();
-                }
-            }
-            None => {
-                if let Err(e) = WebviewWindowBuilder::new(
-                    &handle,
-                    LOG_WINDOW_LABEL,
-                    WebviewUrl::App("/log-viewer".into()),
-                )
-                .title("Log Viewer")
-                .inner_size(900.0, 550.0)
-                .build()
-                {
-                    log::error!("Failed to create log window: {}", e);
-                }
-            }
+    if let Some(window) = app.get_webview_window(LOG_WINDOW_LABEL) {
+        if window.is_visible().unwrap_or(false) {
+            let _ = window.hide();
+        } else {
+            let _ = window.show();
+            let _ = window.set_focus();
         }
-    });
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -55,6 +34,20 @@ pub fn run() {
             std::fs::create_dir_all(&log_dir)?;
             let log_file = log_dir.join(format!("{}.log", app.package_info().name));
             logger::setup(log_file)?;
+
+            // Pre-create the log viewer window (hidden) during setup so that
+            // WebView2 initialises on the main thread before the event loop
+            // starts. Creating it later from an IPC command handler deadlocks
+            // on Windows (wry#583).
+            WebviewWindowBuilder::new(
+                app,
+                LOG_WINDOW_LABEL,
+                WebviewUrl::App("/log-viewer".into()),
+            )
+            .title("Log Viewer")
+            .inner_size(900.0, 550.0)
+            .visible(false)
+            .build()?;
 
             log::info!("Application started");
             Ok(())
