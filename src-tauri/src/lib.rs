@@ -59,6 +59,17 @@ pub fn run() {
                 }
             });
 
+            // Exit the process when the main window is closed. The hidden log
+            // viewer window would otherwise keep the event loop alive forever.
+            let handle = app.handle().clone();
+            if let Some(main_window) = app.get_webview_window("main") {
+                main_window.on_window_event(move |event| {
+                    if let tauri::WindowEvent::Destroyed = event {
+                        handle.exit(0);
+                    }
+                });
+            }
+
             log::info!("Application started");
             Ok(())
         })
