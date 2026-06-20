@@ -39,7 +39,9 @@ pub(crate) fn setup(log_file: PathBuf) -> Result<(), fern::InitError> {
                 message
             ))
         })
-        .level(log::LevelFilter::Debug)
+        .level(log::LevelFilter::Warn)
+        .level_for("tauri_mantine_template_lib", log::LevelFilter::Debug)
+        .level_for("frontend", log::LevelFilter::Debug)
         .chain(std::io::stdout())
         .chain(fern::log_file(log_file)?)
         .chain(fern::Output::call(|record| {

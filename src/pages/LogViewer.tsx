@@ -72,19 +72,22 @@ function LogViewerContent() {
 
     useEffect(() => {
         if (!autoScroll) return;
-        viewport.current?.scrollTo({ top: viewport.current.scrollHeight, behavior: "smooth" });
+        viewport.current?.scrollTo({ top: viewport.current.scrollHeight });
     }, [entries, autoScroll]);
 
+    const MAX_RENDERED = 500;
     const query = search.trim();
-    const filtered = entries.filter((e) => {
-        const levelOk = filter === "all" || !filter || e.level === filter;
-        if (!query) return levelOk;
-        const [msg, src] = caseSensitive
-            ? [e.message, e.source]
-            : [e.message.toLowerCase(), e.source.toLowerCase()];
-        const q = caseSensitive ? query : query.toLowerCase();
-        return levelOk && (msg.includes(q) || src.includes(q));
-    });
+    const filtered = entries
+        .filter((e) => {
+            const levelOk = filter === "all" || !filter || e.level === filter;
+            if (!query) return levelOk;
+            const [msg, src] = caseSensitive
+                ? [e.message, e.source]
+                : [e.message.toLowerCase(), e.source.toLowerCase()];
+            const q = caseSensitive ? query : query.toLowerCase();
+            return levelOk && (msg.includes(q) || src.includes(q));
+        })
+        .slice(-MAX_RENDERED);
 
     const startAutoLog = () => {
         if (autoIntervalRef.current) return;
