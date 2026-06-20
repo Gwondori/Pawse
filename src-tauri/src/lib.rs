@@ -14,29 +14,35 @@ fn test_rust_log() {
 
 #[tauri::command]
 fn toggle_log_window(app: AppHandle) {
-    match app.get_webview_window(LOG_WINDOW_LABEL) {
-        Some(window) => {
-            if window.is_visible().unwrap_or(false) {
-                let _ = window.hide();
-            } else {
-                let _ = window.show();
-                let _ = window.set_focus();
+    // Window operations (especially WebView2 creation) must run on the main
+    // thread on Windows to avoid a deadlock in create_controller.
+    // See: https://github.com/tauri-apps/wry/issues/583
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        match handle.get_webview_window(LOG_WINDOW_LABEL) {
+            Some(window) => {
+                if window.is_visible().unwrap_or(false) {
+                    let _ = window.hide();
+                } else {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+            }
+            None => {
+                if let Err(e) = WebviewWindowBuilder::new(
+                    &handle,
+                    LOG_WINDOW_LABEL,
+                    WebviewUrl::App("/log-viewer".into()),
+                )
+                .title("Log Viewer")
+                .inner_size(900.0, 550.0)
+                .build()
+                {
+                    log::error!("Failed to create log window: {}", e);
+                }
             }
         }
-        None => {
-            if let Err(e) = WebviewWindowBuilder::new(
-                &app,
-                LOG_WINDOW_LABEL,
-                WebviewUrl::App("/log-viewer".into()),
-            )
-            .title("Log Viewer")
-            .inner_size(900.0, 550.0)
-            .build()
-            {
-                log::error!("Failed to create log window: {}", e);
-            }
-        }
-    }
+    });
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
