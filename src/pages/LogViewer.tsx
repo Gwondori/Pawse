@@ -9,7 +9,6 @@ import {
     Flex,
     Group,
     Highlight,
-    MantineProvider,
     ScrollArea,
     Select,
     Stack,
@@ -17,8 +16,6 @@ import {
     TextInput,
     Title,
 } from "@mantine/core";
-import "@mantine/core/styles.css";
-import "../styles/App.css";
 
 interface LogEntry {
     id: number;
@@ -292,10 +289,4 @@ function LogViewerContent() {
     );
 }
 
-export default function LogViewer() {
-    return (
-        <MantineProvider defaultColorScheme="auto">
-            <LogViewerContent />
-        </MantineProvider>
-    );
-}
+export default LogViewerContent;

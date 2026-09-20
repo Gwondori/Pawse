@@ -1,4 +1,8 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { MantineProvider } from "@mantine/core";
+
+import "@mantine/core/styles.css";
+import "../styles/App.css";
 
 import Home from "../pages/Home";
 import LogViewer from "../pages/LogViewer";
@@ -19,13 +23,15 @@ export const RouteList: RouteConfig[] = [
 
 export default function AppRouter() {
     return (
-        <BrowserRouter>
-            <Routes>
-                {RouteList.map((route) => (
-                    <Route key={route.path} path={route.path} element={route.element} />
-                ))}
-                <Route path="/log-viewer" element={<LogViewer />} />
-            </Routes>
-        </BrowserRouter>
+        <MantineProvider defaultColorScheme="auto">
+            <BrowserRouter>
+                <Routes>
+                    {RouteList.map((route) => (
+                        <Route key={route.path} path={route.path} element={route.element} />
+                    ))}
+                    <Route path="/log-viewer" element={<LogViewer />} />
+                </Routes>
+            </BrowserRouter>
+        </MantineProvider>
     );
 }

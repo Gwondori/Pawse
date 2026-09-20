@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
 // @ts-expect-error process is a nodejs global
@@ -26,5 +26,11 @@ export default defineConfig(async () => ({
             // 3. tell vite to ignore watching `src-tauri`
             ignored: ["**/src-tauri/**"],
         },
+    },
+
+    test: {
+        environment: "happy-dom",
+        globals: true,
+        setupFiles: "./vitest.setup.ts",
     },
 }));
