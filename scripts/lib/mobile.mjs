@@ -1,0 +1,112 @@
+/**
+ * Toolchain lookup for the mobile targets.
+ *
+ * Android and iOS are built natively (no container): both need SDKs that only
+ * exist on the host. The point of this module is to fail with a message that
+ * says what to install instead of letting gradle or xcodebuild fail deeper in.
+ */
+
+import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+
+/** Environment variables that may hold the Android SDK location, in order. */
+const SDK_VARS = ["ANDROID_HOME", "ANDROID_SDK_ROOT"];
+
+/** Environment variables that may hold the NDK location, in order. */
+const NDK_VARS = ["NDK_HOME", "ANDROID_NDK_HOME", "ANDROID_NDK_ROOT"];
+
+/** Where the SDK manager puts NDK installs, relative to the SDK root. */
+const NDK_SUBDIR = "ndk";
+
+function firstExistingPath(names) {
+    for (const name of names) {
+        const value = process.env[name];
+
+        if (typeof value === "string" && value.length > 0 && existsSync(value)) {
+            return value;
+        }
+    }
+
+    return null;
+}
+
+/** Compares directory names like `27.0.12077973` numerically, newest first. */
+function byVersionDescending(left, right) {
+    const parse = (name) => name.split(".").map((part) => Number.parseInt(part, 10) || 0);
+    const a = parse(left);
+    const b = parse(right);
+
+    for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+        const difference = (b[index] ?? 0) - (a[index] ?? 0);
+
+        if (difference !== 0) {
+            return difference;
+        }
+    }
+
+    return 0;
+}
+
+/** Picks the newest NDK installed under the SDK root. */
+function findNdk(sdkRoot) {
+    const parent = join(sdkRoot, NDK_SUBDIR);
+
+    if (!existsSync(parent)) {
+        return null;
+    }
+
+    const versions = readdirSync(parent, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name)
+        .sort(byVersionDescending);
+
+    return versions.length > 0 ? join(parent, versions[0]) : null;
+}
+
+function commandExists(command, args) {
+    return spawnSync(command, args, { stdio: "ignore" }).status === 0;
+}
+
+/**
+ * Environment the Android build needs on top of the current one.
+ * The NDK is looked up under the SDK root when no variable points at it, which
+ * is the usual state after installing it from Android Studio.
+ */
+export function androidEnvironment() {
+    const sdkRoot = firstExistingPath(SDK_VARS);
+
+    if (!sdkRoot) {
+        throw new Error(
+            `the Android SDK was not found. Install it and set ${SDK_VARS[0]} `
+            + "(Android Studio: Settings > Languages & Frameworks > Android SDK)"
+        );
+    }
+
+    const ndkRoot = firstExistingPath(NDK_VARS) ?? findNdk(sdkRoot);
+
+    if (!ndkRoot) {
+        throw new Error(
+            `the Android NDK was not found under ${join(sdkRoot, NDK_SUBDIR)}. `
+            + `Install it from the SDK manager or set ${NDK_VARS[0]}`
+        );
+    }
+
+    if (!commandExists("java", ["-version"])) {
+        throw new Error("java was not found on PATH. gradle needs a JDK (17 or newer)");
+    }
+
+    return { ANDROID_HOME: sdkRoot, ANDROID_SDK_ROOT: sdkRoot, NDK_HOME: ndkRoot };
+}
+
+/** Checks that Xcode is usable. iOS builds only run on macOS. */
+export function iosEnvironment() {
+    if (!commandExists("xcodebuild", ["-version"])) {
+        throw new Error(
+            "xcodebuild was not found. Install Xcode and run "
+            + "`sudo xcode-select -s /Applications/Xcode.app` once"
+        );
+    }
+
+    return {};
+}

@@ -9,4 +9,149 @@ This template should help get you started developing with Tauri, React and Types
 ## Before shipping (not just `dev`)
 
 - **CSP**: `src-tauri/tauri.conf.json`'s `app.security.csp` ships as `null` (disabled) for dev convenience. Set an explicit policy before release — `tauri.conf.json` is strict JSON, so this can't be left as an inline comment.
-- **Rename**: use `npm run chprname -- <new-name>` (wraps `chnm.js`) rather than hand-editing `package.json`/`Cargo.toml`/`tauri.conf.json` — it keeps the Rust `[lib]` crate name, `main.rs`'s entry-point call, the logger's target filter, and the app bundle `identifier` all in sync in one pass.
+- **Rename**: use `npm run chprname -- <new-name>` (wraps `chnm.js`) rather than hand-editing `package.json`/`Cargo.toml`/`tauri.conf.json` — it keeps the Rust `[lib]` crate name, `main.rs`'s entry-point call, the logger's target filter, and the app bundle `identifier` all in sync in one pass. It also deletes the generated mobile projects under `src-tauri/gen/`, which carry the old name; the next build regenerates them.
+
+## Building for every platform
+
+`scripts/release.mjs` builds the installers and uploads them to a Gitea release.
+One macOS machine can produce all five targets.
+
+| Target | How it is built | Speed on Apple Silicon |
+|--------|-----------------|------------------------|
+| macOS `.dmg` | natively | fast |
+| Windows `-setup.exe` | `cargo-xwin` cross build in a Linux container | fast (no emulation) |
+| Linux `.AppImage` | x86_64 Linux container | slow (emulated) |
+| Android `.apk` (unsigned) | natively, through the Android SDK/NDK | moderate |
+| iOS `.ipa` (unsigned) | natively, through Xcode | moderate |
+
+Windows is a cross build, so its container runs on the host architecture. An
+AppImage has to contain a real x86_64 binary, so that one cannot avoid emulation.
+
+```sh
+npm run release                          # the desktop bundle for this host
+npm run release -- --targets desktop     # macos, windows, linux
+npm run release -- --targets mobile      # android, ios
+npm run release -- --targets windows,android
+npm run release -- --all                 # everything this host can build
+npm run release -- --no-upload           # build only
+```
+
+### Options
+
+| Option | Meaning |
+|--------|---------|
+| `--targets <list>` | `macos`, `windows`, `linux`, `android`, `ios`, or the groups `desktop`, `mobile`, `all` |
+| `--all` | everything this host can build |
+| `--tag <name>` | release tag (default: `v` + the `tauri.conf.json` version) |
+| `--no-build` | upload bundles that are already built |
+| `--no-upload` | build only |
+| `--docker-context <name>` | docker context for the container builds |
+| `--rebuild-image` | rebuild the container image |
+| `--notes-file <path>` | file to use as the release body |
+| `--draft` / `--prerelease` | mark the release accordingly |
+| `--allow-dirty` | continue with uncommitted changes |
+| `--force` | continue when the tag points at another commit |
+
+Uploading stops on two conditions: uncommitted changes, and a tag that points at
+a different commit. Both would produce installers whose contents disagree.
+
+### Desktop: the container builds
+
+Set `GITEA_TOKEN` (scope `write:repository`) to upload, and have docker usable —
+colima, Docker Desktop or podman all work.
+
+colima normally does not share anything outside the home directory with its VM,
+so the source is streamed into the container as a tar on stdin and the artifacts
+come back on stdout instead of using bind mounts. The cargo registry, build
+output and npm cache live in named docker volumes, so rebuilds stay fast. The
+volume and image names are derived from the `package.json` name, which means
+`npm run chprname` carries them over too (the old volumes stay behind; remove
+them with `docker volume rm`).
+
+On Apple Silicon, the emulated amd64 Linux build is far more reliable under
+Rosetta than under QEMU:
+
+```sh
+colima start --profile rosetta --vm-type vz --vz-rosetta --cpu 8 --memory 16 --disk 100
+npm run release -- --targets linux --docker-context colima-rosetta
+```
+
+`TAURI_RELEASE_DOCKER_CONTEXT` sets the same thing without the flag. If a build
+still breaks up under emulation, `CARGO_BUILD_JOBS=1` is forwarded into the
+container.
+
+Rosetta costs one workaround. `linuxdeploy`'s AppImage plugin is a static-pie
+binary, and Rosetta refuses to exec a static-pie ELF whose `EI_ABIVERSION` byte
+is not zero — which is exactly what the AppImage type-2 magic writes there, so
+the bundling step dies with `failed to run linuxdeploy` and no further detail.
+The image ships that plugin with the three magic bytes cleared, and the build
+clears them again on anything older left in the cache volume. The plugin behaves
+the same without them and the AppImage it produces is unaffected. `linuxdeploy`
+itself is dynamically linked and was never affected, which is what makes the
+failure look so arbitrary.
+
+The Windows installer uses the Tauri default (`downloadBootstrapper`), so it
+needs internet on first install. Set `bundle.windows.webviewInstallMode` to
+`offlineInstaller` in `tauri.conf.json` to embed the WebView2 runtime instead —
+that makes the installer roughly 200MB larger.
+
+### Mobile: Android and iOS
+
+Both are built on the host, so the SDKs have to be there:
+
+- **Android** — `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) pointing at the SDK, an
+  NDK, and a JDK 17+. The newest NDK under `$ANDROID_HOME/ndk` is picked up
+  automatically; `NDK_HOME` overrides that.
+- **iOS** — Xcode, plus `brew install cocoapods` and `xcodegen`.
+
+`src-tauri/gen/android` and `src-tauri/gen/apple` are generated projects, not
+committed. The script runs `tauri android init` / `tauri ios init` when they are
+missing, so they can be deleted at any time to start over. Customising
+`AndroidManifest.xml` or `Info.plist` means committing the relevant file and
+removing it from `src-tauri/.gitignore`.
+
+Both artifacts are unsigned: the APK is `app-universal-release-unsigned.apk`
+(all four ABIs), and the IPA is built with `--no-sign`. They install by
+sideloading, not from the stores. For signed builds, add a keystore through
+`src-tauri/gen/android/keystore.properties` and set `APPLE_DEVELOPMENT_TEAM`
+(or `bundle > iOS > developmentTeam`), then drop `--no-sign` from
+`scripts/lib/targets.mjs`.
+
+Android package names cannot contain hyphens, so Tauri turns the bundle
+identifier into one that can: `com.my-app.app` becomes the `applicationId`
+`com.my_app.app`. Nothing to fix, but the two strings do differ.
+
+### Where the artifacts land
+
+Every platform drops its output somewhere else, so the script copies them all
+into `release/` and writes a `.sha256` next to each one.
+
+```
+release/
+    my-app_0.1.0_aarch64.dmg
+    my-app_0.1.0_x64-setup.exe
+    my-app_0.1.0_amd64.AppImage
+    my-app_0.1.0_android-universal.apk
+    my-app_0.1.0_ios-unsigned.ipa
+```
+
+`dist/` is deliberately not used for this: `frontendDist` points at it, so
+installers left there would end up inside the next build's binary.
+
+### Building on each OS directly
+
+The same command works without any container when run on the target OS.
+
+```sh
+npm run release
+```
+
+**Windows** — Visual Studio Build Tools with *Desktop development with C++*,
+Rust (MSVC toolchain), Node 20+.
+**Linux** — Ubuntu 22.04 / 24.04:
+
+```sh
+sudo apt install -y build-essential curl wget file patchelf \
+    libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libssl-dev \
+    libayatana-appindicator3-dev
+```
