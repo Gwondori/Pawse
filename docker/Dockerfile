@@ -54,6 +54,15 @@ RUN if [ "$INCLUDE_WINDOWS_TOOLCHAIN" = "true" ]; then \
         && cargo install --locked cargo-xwin; \
     fi
 
+# The CLI is the only thing the container needs out of npm: the frontend is
+# built on the host and shipped in, and `beforeBuildCommand` is switched off.
+# Installing it globally here keeps the build off the project's lockfile, which
+# is not committed and, when one is lying around, was written for another
+# platform. `--rebuild-image` picks up a newer CLI.
+ARG TAURI_CLI_VERSION=^2
+
+RUN npm install --global --no-audit --no-fund "@tauri-apps/cli@${TAURI_CLI_VERSION}"
+
 # Lets appimagetool run in a container that has no FUSE.
 ENV APPIMAGE_EXTRACT_AND_RUN=1
 

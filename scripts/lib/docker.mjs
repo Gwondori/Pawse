@@ -3,8 +3,11 @@
  *
  * colima usually does not share anything outside the home directory with its
  * VM, so bind mounts are avoided. The source is streamed in as a tar on stdin
- * and the artifacts come back as a tar on stdout instead. Caches live in named
- * volumes so rebuilds stay fast.
+ * and the artifacts come back as a tar on stdout instead. Cargo's caches live
+ * in named volumes so rebuilds stay fast.
+ *
+ * Nothing is installed from npm here. The image carries the Tauri CLI, the
+ * frontend arrives already built, and so no lockfile is read at any point.
  */
 
 import { spawnSync } from "node:child_process";
@@ -20,7 +23,15 @@ import { log } from "./log.mjs";
  * the one built on the host is reused. `src-tauri/gen` only holds generated
  * schemas and the mobile projects, neither of which a desktop build needs.
  */
-const EXCLUDED_PATHS = ["./node_modules", "./.git", "./src-tauri/target", "./src-tauri/gen", "./release"];
+const EXCLUDED_PATHS = [
+    "./node_modules",
+    "./.git",
+    "./src-tauri/target",
+    "./src-tauri/gen",
+    "./release",
+    // The container installs nothing from npm, so this would only mislead.
+    "./package-lock.json"
+];
 
 /**
  * macOS-only leftovers are left out.
@@ -31,9 +42,6 @@ const EXCLUDED_NAMES = ["._*", ".DS_Store"];
 
 /** Working directory inside the container. */
 const WORK_DIR = "/work";
-
-/** npm cache location. Kept in a volume so installs are not repeated. */
-const NPM_CACHE = "/npm-cache";
 
 /** Where the Tauri CLI caches the Linux bundling tools. */
 const TAURI_CACHE = "/root/.cache/tauri";
@@ -141,7 +149,6 @@ function runContainer(options, sourcePath, artifactPath) {
         `${options.volumePrefix}-cargo-registry:/usr/local/cargo/registry`,
         `${options.volumePrefix}-cargo-git:/usr/local/cargo/git`,
         `${options.volumePrefix}-target-${options.cacheKey}:${WORK_DIR}/src-tauri/target`,
-        `${options.volumePrefix}-npm-cache:${NPM_CACHE}`,
         `${options.volumePrefix}-xwin:/root/.cache/cargo-xwin`,
         `${options.volumePrefix}-tauri-cache:${TAURI_CACHE}`
     ];
@@ -149,11 +156,12 @@ function runContainer(options, sourcePath, artifactPath) {
     const mountArgs = volumes.flatMap((volume) => ["-v", volume]);
     const envArgs = Object.entries(options.env ?? {})
         .flatMap(([name, value]) => ["-e", `${name}=${value}`]);
+    // The CLI is installed globally in the image, so nothing is installed here.
     // The config overlay goes right after the subcommand: `--bundles` takes
     // several values, so nothing should follow it that clap could swallow.
     const [subcommand, ...rest] = options.buildArgs;
     const buildCommand = [
-        "npx", "--no-install", "tauri", subcommand,
+        "tauri", subcommand,
         "--config", SKIP_FRONTEND_CONFIG,
         ...rest
     ].join(" ");
@@ -180,15 +188,6 @@ function runContainer(options, sourcePath, artifactPath) {
         '    [ -e "$tool" ] || continue',
         `    printf '\\0\\0\\0' | dd of="$tool" bs=1 seek=8 conv=notrunc status=none`,
         "done",
-        // The template does not commit its lockfile, so a plain install is the
-        // normal path. When one is shipped anyway it may have been written on
-        // another platform: npm has a long standing habit of leaving the other
-        // platforms' optional binaries out of the lockfile, and `npm ci` then
-        // fails on a package the container needs. Resolving from package.json
-        // recovers, so the container only needs the CLI to be installable.
-        `if [ ! -f package-lock.json ] || ! npm ci --cache ${NPM_CACHE} --no-audit --no-fund >&2; then`,
-        `    npm install --cache ${NPM_CACHE} --no-audit --no-fund >&2`,
-        "fi",
         `${buildCommand} >&2`,
         `tar -czf - -C ${options.bundleParent} ${options.bundleDir}`
     ].join("\n");

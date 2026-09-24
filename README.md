@@ -62,8 +62,8 @@ colima, Docker Desktop or podman all work.
 
 colima normally does not share anything outside the home directory with its VM,
 so the source is streamed into the container as a tar on stdin and the artifacts
-come back on stdout instead of using bind mounts. The cargo registry, build
-output and npm cache live in named docker volumes, so rebuilds stay fast. The
+come back on stdout instead of using bind mounts. The cargo registry and build
+output live in named docker volumes, so rebuilds stay fast. The
 volume and image names are derived from the `package.json` name, which means
 `npm run chprname` carries them over too (the old volumes stay behind; remove
 them with `docker volume rm`).
@@ -90,13 +90,16 @@ the same without them and the AppImage it produces is unaffected. `linuxdeploy`
 itself is dynamically linked and was never affected, which is what makes the
 failure look so arbitrary.
 
-Two lockfile traps are worth knowing about, since the container gets whatever
-sits in the working tree rather than what is committed. If `npm ci` dies on a
-missing `@rollup/rollup-linux-x64-gnu` or similar, the lockfile was written on
-another platform by an npm old enough to leave the other platforms' optional
-binaries out of it; the build falls back to `npm install` on its own. If cargo
-reports a lock file version it does not understand, the image's Rust is older
-than the host's — `--rebuild-image` refreshes it.
+Nothing is installed from npm inside the container. The image carries the Tauri
+CLI, which is the only thing the container needs from npm, and the frontend
+arrives already built, so no `package-lock.json` is read at any point. This is
+deliberate: the lockfile is not committed, and one written on another platform
+by an older npm is missing the Linux binaries the build would need. The CLI
+version is baked into the image, so `--rebuild-image` is what moves it.
+
+Cargo still reads `src-tauri/Cargo.lock` from the working tree when one is
+there. If it reports a lock file version it does not understand, the image's
+Rust is older than the host's, and `--rebuild-image` refreshes it.
 
 The Windows installer uses the Tauri default (`downloadBootstrapper`), so it
 needs internet on first install. Set `bundle.windows.webviewInstallMode` to
