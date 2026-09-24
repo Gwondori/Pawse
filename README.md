@@ -90,6 +90,14 @@ the same without them and the AppImage it produces is unaffected. `linuxdeploy`
 itself is dynamically linked and was never affected, which is what makes the
 failure look so arbitrary.
 
+Two lockfile traps are worth knowing about, since the container gets whatever
+sits in the working tree rather than what is committed. If `npm ci` dies on a
+missing `@rollup/rollup-linux-x64-gnu` or similar, the lockfile was written on
+another platform by an npm old enough to leave the other platforms' optional
+binaries out of it; the build falls back to `npm install` on its own. If cargo
+reports a lock file version it does not understand, the image's Rust is older
+than the host's — `--rebuild-image` refreshes it.
+
 The Windows installer uses the Tauri default (`downloadBootstrapper`), so it
 needs internet on first install. Set `bundle.windows.webviewInstallMode` to
 `offlineInstaller` in `tauri.conf.json` to embed the WebView2 runtime instead —

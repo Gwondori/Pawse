@@ -180,10 +180,13 @@ function runContainer(options, sourcePath, artifactPath) {
         '    [ -e "$tool" ] || continue',
         `    printf '\\0\\0\\0' | dd of="$tool" bs=1 seek=8 conv=notrunc status=none`,
         "done",
-        // The template does not commit its lockfile, so fall back to a plain install.
-        `if [ -f package-lock.json ]; then`,
-        `    npm ci --cache ${NPM_CACHE} --no-audit --no-fund >&2`,
-        "else",
+        // The template does not commit its lockfile, so a plain install is the
+        // normal path. When one is shipped anyway it may have been written on
+        // another platform: npm has a long standing habit of leaving the other
+        // platforms' optional binaries out of the lockfile, and `npm ci` then
+        // fails on a package the container needs. Resolving from package.json
+        // recovers, so the container only needs the CLI to be installable.
+        `if [ ! -f package-lock.json ] || ! npm ci --cache ${NPM_CACHE} --no-audit --no-fund >&2; then`,
         `    npm install --cache ${NPM_CACHE} --no-audit --no-fund >&2`,
         "fi",
         `${buildCommand} >&2`,
