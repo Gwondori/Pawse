@@ -123,16 +123,20 @@ export function iosEnvironment() {
 }
 
 /**
- * Rewrites the deployment target in the generated Xcode project.
+ * Makes the generated iOS Xcode project honor tauri.conf.json.
  *
- * tauri-cli 2.11.5 ignores `bundle.iOS.minimumSystemVersion` when it
- * generates gen/apple and hardcodes 14.0, which Xcode 27 refuses (15.0 is
- * the floor). Patching the generated files right after `ios init` keeps the
- * project buildable; once the CLI honors the setting this becomes a no-op.
+ * tauri-cli 2.11.5 ignores several config values when it generates gen/apple:
+ * it hardcodes deployment target 14.0 (Xcode 27 wants 15.0), drops the last
+ * segment of a four-part identifier, and never writes a development team.
+ * It also runs build phases through a login-less PATH. Re-applying the config
+ * to the generated files right after `ios init` (and before every other ios
+ * command) keeps the project buildable without manual steps; each patch is a
+ * no-op once the value already matches.
  */
 export function patchIosDeploymentTarget(projectRoot, log = console.log) {
     const confPath = join(projectRoot, "src-tauri", "tauri.conf.json");
-    const minVersion = JSON.parse(readFileSync(confPath, "utf8")).bundle?.iOS?.minimumSystemVersion;
+    const conf = JSON.parse(readFileSync(confPath, "utf8"));
+    const minVersion = conf.bundle?.iOS?.minimumSystemVersion;
 
     if (!minVersion) {
         throw new Error("bundle.iOS.minimumSystemVersion is not set in tauri.conf.json");
@@ -145,15 +149,18 @@ export function patchIosDeploymentTarget(projectRoot, log = console.log) {
         throw new Error(`no .xcodeproj under ${apple}; run \`tauri ios init\` first`);
     }
 
+    const pbxproj = join(apple, xcodeproj, "project.pbxproj");
+    const projectYml = join(apple, "project.yml");
+
     const patches = [
         {
-            path: join(apple, xcodeproj, "project.pbxproj"),
+            path: pbxproj,
             pattern: /IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+/g,
             replacement: `IPHONEOS_DEPLOYMENT_TARGET = ${minVersion}`
         },
         {
             // Only read when the project is regenerated; patched to stay consistent.
-            path: join(apple, "project.yml"),
+            path: projectYml,
             pattern: /^(\s*iOS:)\s*[0-9.]+\s*$/m,
             replacement: `$1 ${minVersion}`
         }
@@ -167,14 +174,57 @@ export function patchIosDeploymentTarget(projectRoot, log = console.log) {
         log(`${path.slice(apple.length + 1)}: deployment target ${minVersion}${before === after ? " (already set)" : ""}`);
     }
 
-    patchIosBuildScriptPath(join(apple, xcodeproj, "project.pbxproj"), log);
+    patchIosBundleIdentity(pbxproj, projectYml, conf.identifier, conf.bundle?.iOS?.developmentTeam, log);
+    patchIosBuildScriptPath(pbxproj, log);
+}
+
+/**
+ * Forces the generated project to use the config identifier and, when set,
+ * bundle.iOS.developmentTeam.
+ *
+ * The CLI turns a four-part identifier like com.example.app.dev into
+ * com.example.app and writes no team, so a distinct dev bundle id and signing
+ * would not survive regeneration. Rewriting the generated files keeps the
+ * identifier intact and bakes the team in for both CLI and Xcode builds.
+ */
+function patchIosBundleIdentity(pbxprojPath, ymlPath, identifier, team, log = console.log) {
+    if (!identifier) {
+        return;
+    }
+
+    let pbx = readFileSync(pbxprojPath, "utf8");
+
+    // Drop any prior signing lines first so repeated runs converge.
+    pbx = pbx.replace(/^\s*DEVELOPMENT_TEAM = .*;\n/gm, "");
+    pbx = pbx.replace(/^\s*CODE_SIGN_STYLE = .*;\n/gm, "");
+
+    pbx = pbx.replace(/^(\s*)PRODUCT_BUNDLE_IDENTIFIER = .*;/gm, (match, indent) => {
+        let block = `${indent}PRODUCT_BUNDLE_IDENTIFIER = ${identifier};`;
+
+        if (team) {
+            block += `\n${indent}DEVELOPMENT_TEAM = ${team};`;
+            block += `\n${indent}CODE_SIGN_STYLE = Automatic;`;
+        }
+
+        return block;
+    });
+
+    writeFileSync(pbxprojPath, pbx);
+    log(`project.pbxproj: bundle id ${identifier}${team ? `, team ${team}` : ""}`);
+
+    // Keep project.yml consistent for a regeneration through xcodegen.
+    const prefix = identifier.includes(".") ? identifier.slice(0, identifier.lastIndexOf(".")) : identifier;
+    let yml = readFileSync(ymlPath, "utf8");
+    yml = yml.replace(/^(\s*bundleIdPrefix:).*$/m, `$1 ${prefix}`);
+    yml = yml.replace(/^(\s*PRODUCT_BUNDLE_IDENTIFIER:).*$/m, `$1 ${identifier}`);
+    writeFileSync(ymlPath, yml);
 }
 
 /**
  * Prepends a PATH lookup to the "Build Rust Code" script phase.
  *
- * Xcode launched from the Dock runs build phases with a minimal PATH that
- * has neither the nvm/Homebrew node nor cargo, so the phase dies with
+ * Xcode launched from the Dock runs build phases with a minimal PATH that has
+ * neither the nvm/Homebrew node nor cargo, so the phase dies with
  * `npm: command not found`. Injecting the lookup lets a plain Run in Xcode
  * work without launching it from a terminal. Idempotent via a marker; the
  * lookup itself is machine-agnostic (nvm or Homebrew, Apple Silicon or Intel).
@@ -203,6 +253,7 @@ function patchIosBuildScriptPath(pbxprojPath, log = console.log) {
         if (injected || !body.includes("xcode-script")) {
             return match;
         }
+
         injected = true;
         return `shellScript = "${preamble}${body}";`;
     });
