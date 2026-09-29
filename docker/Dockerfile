@@ -66,23 +66,30 @@ RUN npm install --global --no-audit --no-fund "@tauri-apps/cli@${TAURI_CLI_VERSI
 # Lets appimagetool run in a container that has no FUSE.
 ENV APPIMAGE_EXTRACT_AND_RUN=1
 
-# The Tauri CLI downloads this plugin the first time it bundles an AppImage.
-# Seeding it here lets the AppImage magic be cleared out of the ELF header:
-# Rosetta (an emulated amd64 image on Apple Silicon) refuses to exec a
-# static-pie binary whose EI_ABIVERSION is not zero, and the AppImage type-2
-# magic writes "AI\x02" over exactly those bytes. The plugin runs fine without
-# them, and the AppImage it produces is unaffected. amd64 only, since that is
-# the only image that bundles an AppImage.
-ARG LINUXDEPLOY_APPIMAGE_PLUGIN=https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/continuous/linuxdeploy-plugin-appimage-x86_64.AppImage
+# The Tauri CLI runs linuxdeploy (and its bundled appimage plugin, which wraps
+# appimagetool) to package the AppImage. Those are themselves type-2 AppImages
+# whose runtime self-locates via /proc/self/exe -- a call that fails under
+# qemu-user emulation of any version ("Read of e_ident from /proc/self/exe
+# failed"). Extracting the AppImage once at build time sidesteps the runtime:
+# linuxdeploy is a static binary and the appimage plugin + appimagetool live in
+# the same tree, so the extracted copy runs with no emulator-version
+# dependency. amd64 only -- the only image that bundles an AppImage. The tree is
+# wired into the Tauri cache at run time by scripts/lib/docker.mjs.
+ARG LINUXDEPLOY=https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
 
 RUN if [ "$(uname -m)" = "x86_64" ]; then \
-        mkdir -p /root/.cache/tauri \
-        && curl --proto '=https' --tlsv1.2 -fsSL \
-            -o /root/.cache/tauri/linuxdeploy-plugin-appimage.AppImage \
-            "$LINUXDEPLOY_APPIMAGE_PLUGIN" \
-        && printf '\0\0\0' | dd of=/root/.cache/tauri/linuxdeploy-plugin-appimage.AppImage \
-            bs=1 seek=8 conv=notrunc status=none \
-        && chmod +x /root/.cache/tauri/linuxdeploy-plugin-appimage.AppImage; \
+        curl --proto '=https' --tlsv1.2 -fsSL -o /tmp/linuxdeploy.AppImage "$LINUXDEPLOY" \
+        && off=$(( $(readelf -h /tmp/linuxdeploy.AppImage | awk '/Start of section headers/{print $5}') \
+            + $(readelf -h /tmp/linuxdeploy.AppImage | awk '/Size of section headers/{print $5}') \
+            * $(readelf -h /tmp/linuxdeploy.AppImage | awk '/Number of section headers/{print $5}') )) \
+        && unsquashfs -o "$off" -d /opt/linuxdeploy /tmp/linuxdeploy.AppImage \
+        && rm -f /tmp/linuxdeploy.AppImage \
+        && /opt/linuxdeploy/usr/bin/linuxdeploy --version \
+        && printf '%s\n' '#include <unistd.h>' '#include <string.h>' 'int main(int argc,char**argv){char*n[argc+1];int c=0;n[c++]="/opt/linuxdeploy/usr/bin/linuxdeploy";for(int i=1;i<argc;i++){if(!strncmp(argv[i],"--appimage-",11))continue;n[c++]=argv[i];}n[c]=0;execv("/opt/linuxdeploy/usr/bin/linuxdeploy",n);return 127;}' > /tmp/ld-shim.c \
+        && cc -static -O2 -o /opt/ld-shim /tmp/ld-shim.c \
+        && rm -f /tmp/ld-shim.c; \
     fi
+
+ENV PATH=/root/.cache/tauri:$PATH
 
 WORKDIR /work

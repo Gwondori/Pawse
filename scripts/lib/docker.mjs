@@ -179,15 +179,20 @@ function runContainer(options, sourcePath, artifactPath) {
         `cat > ${SKIP_FRONTEND_CONFIG} <<'JSON'`,
         '{ "build": { "beforeBuildCommand": "" } }',
         "JSON",
-        // Rosetta refuses to exec a static-pie binary whose EI_ABIVERSION is
-        // not zero, and the AppImage type-2 magic writes "AI\\x02" over exactly
-        // those bytes. Zeroing them leaves the tool runnable everywhere, and
-        // the output AppImage is unaffected. The image ships a patched copy;
-        // this catches an older one left behind in the cache volume.
-        `for tool in ${TAURI_CACHE}/*.AppImage; do`,
-        '    [ -e "$tool" ] || continue',
-        `    printf '\\0\\0\\0' | dd of="$tool" bs=1 seek=8 conv=notrunc status=none`,
-        "done",
+        // linuxdeploy and its bundled appimage plugin are type-2 AppImages whose
+        // runtime self-locates through /proc/self/exe, which fails under
+        // qemu-user of any version. The image ships an extracted, static copy at
+        // /opt/linuxdeploy (no runtime needed), so wire it into the Tauri cache:
+        // drop the static binary where Tauri expects the AppImage -- Tauri zeroes
+        // its ELF ABI byte before running it, harmless on a real ELF -- and add a
+        // launcher for the plugin in case Tauri calls it by cache path. PATH (set
+        // in the image) already carries the bundled plugins.
+        `mkdir -p ${TAURI_CACHE}`,
+        `if [ -x /opt/linuxdeploy/usr/bin/linuxdeploy ]; then`,
+        `    cp -f /opt/ld-shim ${TAURI_CACHE}/linuxdeploy-x86_64.AppImage`,
+        `    printf '#!/bin/sh\\nexec /opt/linuxdeploy/usr/bin/linuxdeploy-plugin-appimage "$@"\\n' > ${TAURI_CACHE}/linuxdeploy-plugin-appimage.AppImage`,
+        `    chmod +x ${TAURI_CACHE}/linuxdeploy-plugin-appimage.AppImage`,
+        "fi",
         `${buildCommand} >&2`,
         `tar -czf - -C ${options.bundleParent} ${options.bundleDir}`
     ].join("\n");
