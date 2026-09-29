@@ -166,4 +166,51 @@ export function patchIosDeploymentTarget(projectRoot, log = console.log) {
         writeFileSync(path, after);
         log(`${path.slice(apple.length + 1)}: deployment target ${minVersion}${before === after ? " (already set)" : ""}`);
     }
+
+    patchIosBuildScriptPath(join(apple, xcodeproj, "project.pbxproj"), log);
+}
+
+/**
+ * Prepends a PATH lookup to the "Build Rust Code" script phase.
+ *
+ * Xcode launched from the Dock runs build phases with a minimal PATH that
+ * has neither the nvm/Homebrew node nor cargo, so the phase dies with
+ * `npm: command not found`. Injecting the lookup lets a plain Run in Xcode
+ * work without launching it from a terminal. Idempotent via a marker; the
+ * lookup itself is machine-agnostic (nvm or Homebrew, Apple Silicon or Intel).
+ */
+function patchIosBuildScriptPath(pbxprojPath, log = console.log) {
+    const MARKER = "tmpl:path-fix";
+    const text = readFileSync(pbxprojPath, "utf8");
+
+    if (text.includes(MARKER)) {
+        log("project.pbxproj: build-script PATH (already set)");
+        return;
+    }
+
+    // Real shell lines; escaped to pbxproj string form below.
+    const preambleLines = [
+        `# ${MARKER} - Xcode from the Dock has a minimal PATH; find node and cargo.`,
+        'export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"',
+        'if ! command -v node >/dev/null 2>&1 && [ -d "$HOME/.nvm/versions/node" ]; then export PATH="$(ls -td "$HOME"/.nvm/versions/node/*/bin 2>/dev/null | head -1):$PATH"; fi'
+    ];
+    const escape = (line) => line.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    const preamble = preambleLines.map(escape).join("\\n") + "\\n";
+
+    // Inject into the shellScript that runs xcode-script (the Build Rust Code phase).
+    let injected = false;
+    const patched = text.replace(/shellScript = "((?:[^"\\]|\\.)*)";/g, (match, body) => {
+        if (injected || !body.includes("xcode-script")) {
+            return match;
+        }
+        injected = true;
+        return `shellScript = "${preamble}${body}";`;
+    });
+
+    if (!injected) {
+        throw new Error("no Build Rust Code script phase found in " + pbxprojPath);
+    }
+
+    writeFileSync(pbxprojPath, patched);
+    log("project.pbxproj: build-script PATH injected");
 }
