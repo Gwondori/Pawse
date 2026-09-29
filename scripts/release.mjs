@@ -284,7 +284,7 @@ function buildNative(name, target) {
 }
 
 function runTauri(args, environment) {
-    run("npx", ["--no-install", "tauri", ...args], environment);
+    run("node", [join("scripts", "tauri.mjs"), ...args], environment);
 }
 
 function run(command, args, environment = {}) {

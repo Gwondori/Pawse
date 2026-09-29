@@ -7,7 +7,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** Environment variables that may hold the Android SDK location, in order. */
@@ -109,4 +109,50 @@ export function iosEnvironment() {
     }
 
     return {};
+}
+
+/**
+ * Rewrites the deployment target in the generated Xcode project.
+ *
+ * tauri-cli 2.11.5 ignores `bundle.iOS.minimumSystemVersion` when it
+ * generates gen/apple and hardcodes 14.0, which Xcode 27 refuses (15.0 is
+ * the floor). Patching the generated files right after `ios init` keeps the
+ * project buildable; once the CLI honors the setting this becomes a no-op.
+ */
+export function patchIosDeploymentTarget(projectRoot, log = console.log) {
+    const confPath = join(projectRoot, "src-tauri", "tauri.conf.json");
+    const minVersion = JSON.parse(readFileSync(confPath, "utf8")).bundle?.iOS?.minimumSystemVersion;
+
+    if (!minVersion) {
+        throw new Error("bundle.iOS.minimumSystemVersion is not set in tauri.conf.json");
+    }
+
+    const apple = join(projectRoot, "src-tauri", "gen", "apple");
+    const xcodeproj = readdirSync(apple).find((name) => name.endsWith(".xcodeproj"));
+
+    if (!xcodeproj) {
+        throw new Error(`no .xcodeproj under ${apple}; run \`tauri ios init\` first`);
+    }
+
+    const patches = [
+        {
+            path: join(apple, xcodeproj, "project.pbxproj"),
+            pattern: /IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+/g,
+            replacement: `IPHONEOS_DEPLOYMENT_TARGET = ${minVersion}`
+        },
+        {
+            // Only read when the project is regenerated; patched to stay consistent.
+            path: join(apple, "project.yml"),
+            pattern: /^(\s*iOS:)\s*[0-9.]+\s*$/m,
+            replacement: `$1 ${minVersion}`
+        }
+    ];
+
+    for (const { path, pattern, replacement } of patches) {
+        const before = readFileSync(path, "utf8");
+        const after = before.replace(pattern, replacement);
+
+        writeFileSync(path, after);
+        log(`${path.slice(apple.length + 1)}: deployment target ${minVersion}${before === after ? " (already set)" : ""}`);
+    }
 }
