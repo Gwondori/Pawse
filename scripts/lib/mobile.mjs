@@ -108,6 +108,17 @@ export function iosEnvironment() {
         );
     }
 
+    // Xcode 27 installs no iOS simulator runtime by default, and the tauri
+    // CLI then refuses to build with a bare "iOS platform not installed".
+    const runtimes = spawnSync("xcrun", ["simctl", "list", "runtimes"], { encoding: "utf8" });
+
+    if (runtimes.status !== 0 || !runtimes.stdout.includes("iOS")) {
+        throw new Error(
+            "no iOS simulator runtime is installed. Run "
+            + "`xcodebuild -downloadPlatform iOS` once (~8 GB download)"
+        );
+    }
+
     return {};
 }
 
