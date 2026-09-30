@@ -29,7 +29,7 @@ pub struct LogEntry {
 
 // Sets fern as the global logger. Must be called after init().
 pub(crate) fn setup(log_file: PathBuf) -> Result<(), fern::InitError> {
-    fern::Dispatch::new()
+    let dispatch = fern::Dispatch::new()
         .format(|out, message, record| {
             out.finish(format_args!(
                 "[{} {:<5} {}] {}",
@@ -71,9 +71,61 @@ pub(crate) fn setup(log_file: PathBuf) -> Result<(), fern::InitError> {
                     let _ = handle.emit("log-entry", entry);
                 });
             }
-        }))
-        .apply()?;
+        }));
+
+    // Native platform log sinks. Plain stdout is not reliably captured on device
+    // (Console.app needs os_log; adb logcat needs liblog), so forward each record
+    // to the OS log tools as well. Desktop keeps just the chains above.
+    #[cfg(any(target_os = "ios", target_os = "android"))]
+    let dispatch = dispatch.chain(fern::Output::call(native_sink));
+
+    dispatch.apply()?;
     Ok(())
+}
+
+// iOS: forward to the unified log (os_log) so Console.app / Xcode show the entry.
+#[cfg(target_os = "ios")]
+fn native_sink(record: &log::Record) {
+    use oslog::OsLog;
+
+    static OS_LOG: OnceLock<OsLog> = OnceLock::new();
+    let os_log = OS_LOG.get_or_init(|| OsLog::new(env!("CARGO_PKG_NAME"), "app"));
+    let message = format!("[{}] {}", record.target(), record.args());
+
+    match record.level() {
+        log::Level::Error => os_log.with_level(oslog::Level::Error, &message),
+        log::Level::Warn => os_log.with_level(oslog::Level::Default, &message),
+        log::Level::Info => os_log.with_level(oslog::Level::Info, &message),
+        log::Level::Debug | log::Level::Trace => os_log.with_level(oslog::Level::Debug, &message),
+    }
+}
+
+// Android: forward to logcat via liblog so `adb logcat` shows the entry.
+#[cfg(target_os = "android")]
+fn native_sink(record: &log::Record) {
+    use std::ffi::CString;
+    use std::os::raw::c_char;
+
+    extern "C" {
+        fn __android_log_write(prio: i32, tag: *const c_char, text: *const c_char) -> i32;
+    }
+
+    // liblog priorities: 2=VERBOSE 3=DEBUG 4=INFO 5=WARN 6=ERROR
+    let prio = match record.level() {
+        log::Level::Error => 6,
+        log::Level::Warn => 5,
+        log::Level::Info => 4,
+        log::Level::Debug => 3,
+        log::Level::Trace => 2,
+    };
+    let tag = CString::new(record.target()).unwrap_or_else(|_| CString::new("app").unwrap());
+    let text = CString::new(record.args().to_string())
+        .unwrap_or_else(|_| CString::new("<log message contained NUL>").unwrap());
+
+    // Safety: liblog copies the strings during the call; the pointers stay valid.
+    unsafe {
+        __android_log_write(prio, tag.as_ptr(), text.as_ptr());
+    }
 }
 
 #[tauri::command]

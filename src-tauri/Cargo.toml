@@ -26,3 +26,7 @@ chrono = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+
+# iOS: bridge fern logs to os_log so Console.app / Xcode show them (src/logger.rs).
+[target.'cfg(target_os = "ios")'.dependencies]
+oslog = "0.2"
