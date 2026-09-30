@@ -16,7 +16,7 @@ export default defineConfig(async () => ({
     server: {
         port: 1420,
         strictPort: true,
-        host: host || false,
+        host: host ? true : false, // TAURI_DEV_HOST 설정 시 0.0.0.0 바인딩(기기+localhost 동시 접근)
         hmr: host ? {
             protocol: "ws",
             host,
