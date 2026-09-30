@@ -92,10 +92,13 @@ fn native_sink(record: &log::Record) {
     let os_log = OS_LOG.get_or_init(|| OsLog::new(env!("CARGO_PKG_NAME"), "app"));
     let message = format!("[{}] {}", record.target(), record.args());
 
+    // os_log suppresses Info/Debug from the live stream by default, so app Info
+    // logs map up to Default to stay visible in Console.app without extra toggles.
+
     match record.level() {
         log::Level::Error => os_log.with_level(oslog::Level::Error, &message),
         log::Level::Warn => os_log.with_level(oslog::Level::Default, &message),
-        log::Level::Info => os_log.with_level(oslog::Level::Info, &message),
+        log::Level::Info => os_log.with_level(oslog::Level::Default, &message),
         log::Level::Debug | log::Level::Trace => os_log.with_level(oslog::Level::Debug, &message),
     }
 }
