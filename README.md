@@ -13,8 +13,8 @@ This template should help get you started developing with Tauri, React and Types
 
 ## Building for every platform
 
-`scripts/release.mjs` builds the installers and uploads them to a Gitea release.
-One macOS machine can produce all five targets.
+`scripts/release.mjs` builds the installers, and uploads them to a Gitea release
+when asked to. One macOS machine can produce all five targets.
 
 | Target | How it is built | Speed on Apple Silicon |
 |--------|-----------------|------------------------|
@@ -33,7 +33,15 @@ npm run release -- --targets desktop     # macos, windows, linux
 npm run release -- --targets mobile      # android, ios
 npm run release -- --targets windows,android
 npm run release -- --all                 # everything this host can build
-npm run release -- --no-upload           # build only
+```
+
+Nothing is published unless `--upload` says so, so the commands above only leave
+artifacts in `release/`.
+
+```sh
+export GITEA_TOKEN=...                   # Gitea > Settings > Applications
+npm run release -- --all --upload        # build everything and publish it
+npm run release -- --all --upload --no-build   # publish what is already built
 ```
 
 ### Options
@@ -42,9 +50,9 @@ npm run release -- --no-upload           # build only
 |--------|---------|
 | `--targets <list>` | `macos`, `windows`, `linux`, `android`, `ios`, or the groups `desktop`, `mobile`, `all` |
 | `--all` | everything this host can build |
+| `--upload` | publish the artifacts to a Gitea release |
+| `--no-build` | publish artifacts that are already built |
 | `--tag <name>` | release tag (default: `v` + the `tauri.conf.json` version) |
-| `--no-build` | upload bundles that are already built |
-| `--no-upload` | build only |
 | `--docker-context <name>` | docker context for the container builds |
 | `--rebuild-image` | rebuild the container image |
 | `--notes-file <path>` | file to use as the release body |
@@ -52,13 +60,15 @@ npm run release -- --no-upload           # build only
 | `--allow-dirty` | continue with uncommitted changes |
 | `--force` | continue when the tag points at another commit |
 
-Uploading stops on two conditions: uncommitted changes, and a tag that points at
-a different commit. Both would produce installers whose contents disagree.
+The options below `--no-build` only matter with `--upload`. Uploading stops on
+two conditions: uncommitted changes, and a tag that points at a different
+commit. Both would produce installers whose contents disagree. Neither check
+runs on a plain build, so building needs no repository and no remote at all.
 
 ### Desktop: the container builds
 
-Set `GITEA_TOKEN` (scope `write:repository`) to upload, and have docker usable —
-colima, Docker Desktop or podman all work.
+Have docker usable — colima, Docker Desktop or podman all work. A token is only
+needed for `--upload`, and then it has to carry the `write:repository` scope.
 
 colima normally does not share anything outside the home directory with its VM,
 so the source is streamed into the container as a tar on stdin and the artifacts

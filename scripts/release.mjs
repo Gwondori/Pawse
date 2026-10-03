@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Builds the installers and uploads them to a Gitea release.
+ * Builds the installers, and uploads them to a Gitea release when asked to.
  *
  * Desktop targets that the host cannot build natively go through a Linux
  * container:
@@ -11,16 +11,17 @@
  * macOS, Android and iOS are built natively; their SDKs only exist on the host.
  *
  * Usage:
- *   GITEA_TOKEN=... node scripts/release.mjs [options]
+ *   node scripts/release.mjs [options]
+ *   GITEA_TOKEN=... node scripts/release.mjs --upload [options]
  *
  * Options:
  *   --targets <list>    what to build (names or groups, comma separated,
  *                       default: what this host builds natively)
  *   --all               everything this host can build
+ *   --upload            publish the artifacts to a Gitea release
+ *   --no-build          publish artifacts that are already built
  *   --tag <name>        release tag (default: v + the tauri.conf.json version)
  *   --notes-file <path> file to use as the release body
- *   --no-build          upload bundles that are already built
- *   --no-upload         build only
  *   --docker-context <name>  docker context to use for container builds
  *                            (also settable through TAURI_RELEASE_DOCKER_CONTEXT)
  *   --rebuild-image     rebuild the container image
@@ -39,6 +40,7 @@ import { fileURLToPath } from "node:url";
 
 import { buildInContainer, dockerAvailable, ensureImage, nativePlatform } from "./lib/docker.mjs";
 import { log, output } from "./lib/log.mjs";
+import { parseArguments } from "./lib/options.mjs";
 import { parseRemote } from "./lib/remote.mjs";
 import { BUNDLE_ROOT, resolveTargets, TARGETS, usesContainer } from "./lib/targets.mjs";
 
@@ -56,9 +58,6 @@ const DOCKER_CONTEXT_DIR = join(PROJECT_ROOT, "docker");
 
 /** Environment variables the token is read from. */
 const TOKEN_VARS = ["GITEA_TOKEN", "GITEA_API_TOKEN"];
-
-/** Environment variable that selects the docker context for container builds. */
-const CONTEXT_VAR = "TAURI_RELEASE_DOCKER_CONTEXT";
 
 /**
  * Host variables that are forwarded into the container when set.
@@ -126,7 +125,7 @@ async function main() {
     log.info(`artifacts gathered in ${RELEASE_DIR}`);
 
     if (!options.upload) {
-        log.warn("not uploading (--no-upload)");
+        log.info("built only — pass --upload to publish these to a release");
         artifacts.forEach((artifact) => output(artifact.path));
         return;
     }
@@ -143,70 +142,6 @@ async function main() {
 
     log.step("upload finished");
     output(`${remote.origin}/${remote.owner}/${remote.repo}/releases/tag/${encodeURIComponent(tag)}`);
-}
-
-function parseArguments(argv) {
-    const options = {
-        targets: null,
-        all: false,
-        tag: null,
-        notesFile: null,
-        dockerContext: process.env[CONTEXT_VAR] ?? null,
-        build: true,
-        upload: true,
-        rebuildImage: false,
-        draft: false,
-        prerelease: false,
-        allowDirty: false,
-        force: false
-    };
-
-    for (let index = 0; index < argv.length; index += 1) {
-        const argument = argv[index];
-
-        switch (argument) {
-            case "--targets":
-                options.targets = argv[index += 1]?.split(",").map((item) => item.trim());
-                break;
-            case "--all":
-                options.all = true;
-                break;
-            case "--tag":
-                options.tag = argv[index += 1];
-                break;
-            case "--notes-file":
-                options.notesFile = argv[index += 1];
-                break;
-            case "--no-build":
-                options.build = false;
-                break;
-            case "--no-upload":
-                options.upload = false;
-                break;
-            case "--docker-context":
-                options.dockerContext = argv[index += 1];
-                break;
-            case "--rebuild-image":
-                options.rebuildImage = true;
-                break;
-            case "--draft":
-                options.draft = true;
-                break;
-            case "--prerelease":
-                options.prerelease = true;
-                break;
-            case "--allow-dirty":
-                options.allowDirty = true;
-                break;
-            case "--force":
-                options.force = true;
-                break;
-            default:
-                throw new Error(`unknown option: ${argument}`);
-        }
-    }
-
-    return options;
 }
 
 function buildTarget(name, options, projectName) {
