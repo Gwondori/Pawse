@@ -26,6 +26,10 @@ chrono = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+# Desktop: save dialog for the log viewer's export (src/logger.rs). Phones have
+# no log viewer window.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-dialog = "2"
 
 # iOS: bridge fern logs to os_log so Console.app / Xcode show them (src/logger.rs).
 [target.'cfg(target_os = "ios")'.dependencies]

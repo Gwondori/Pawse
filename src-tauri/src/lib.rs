@@ -87,7 +87,11 @@ fn setup_log_window(app: &tauri::App) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Desktop: save dialog for the log viewer's export (logger::export_logs).
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_dialog::init());
+    builder
         .setup(|app| {
             logger::init(app.handle().clone());
 
@@ -108,6 +112,7 @@ pub fn run() {
             test_rust_log,
             logger::relay_log,
             logger::get_log_buffer,
+            logger::export_logs,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

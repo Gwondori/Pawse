@@ -11,6 +11,8 @@ use tauri::{AppHandle, Emitter};
 static APP_HANDLE: OnceLock<AppHandle> = OnceLock::new();
 static LOG_BUFFER: Mutex<Vec<LogEntry>> = Mutex::new(Vec::new());
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+// The log file fern writes to. The log viewer can export a copy of it.
+static LOG_FILE: OnceLock<PathBuf> = OnceLock::new();
 
 const BUFFER_LIMIT: usize = 10_000;
 
@@ -29,6 +31,7 @@ pub struct LogEntry {
 
 // Sets fern as the global logger. Must be called after init().
 pub(crate) fn setup(log_file: PathBuf) -> Result<(), fern::InitError> {
+    let _ = LOG_FILE.set(log_file.clone());
     let dispatch = fern::Dispatch::new()
         .format(|out, message, record| {
             out.finish(format_args!(
@@ -134,6 +137,82 @@ fn native_sink(record: &log::Record) {
 #[tauri::command]
 pub fn get_log_buffer() -> Vec<LogEntry> {
     LOG_BUFFER.lock().map(|b| b.clone()).unwrap_or_default()
+}
+
+// What the log viewer exports.
+#[derive(serde::Deserialize, Debug, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub enum ExportScope {
+    // The lines the viewer currently shows (level filter and search applied),
+    // formatted by the viewer and passed in `lines`.
+    Visible,
+    // A copy of the whole log file, including earlier runs.
+    File,
+}
+
+impl ExportScope {
+    fn file_tag(self) -> &'static str {
+        match self {
+            Self::Visible => "visible",
+            Self::File => "full",
+        }
+    }
+}
+
+// Exports logs from the log viewer. The save dialog opens here, so the webview
+// never hands over a file path to write. Returns the saved path, or None when
+// the dialog was cancelled. Desktop only: phones have no log viewer window.
+#[tauri::command]
+pub async fn export_logs(window: tauri::WebviewWindow, scope: ExportScope, lines: Vec<String>) -> Result<Option<String>, String> {
+    #[cfg(desktop)]
+    {
+        tauri::async_runtime::spawn_blocking(move || save_export(&window, scope, &lines))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (window, scope, lines);
+        Err("log export is only available on desktop".into())
+    }
+}
+
+#[cfg(desktop)]
+fn save_export(window: &tauri::WebviewWindow, scope: ExportScope, lines: &[String]) -> Result<Option<String>, String> {
+    use tauri::Manager;
+    use tauri_plugin_dialog::DialogExt;
+
+    let name = format!(
+        "{}-{}-{}.log",
+        window.app_handle().package_info().name,
+        scope.file_tag(),
+        chrono::Local::now().format("%Y%m%d-%H%M%S")
+    );
+    let Some(picked) = window
+        .dialog()
+        .file()
+        .set_parent(window)
+        .set_file_name(name)
+        .add_filter("Log", &["log", "txt"])
+        .blocking_save_file()
+    else {
+        return Ok(None);
+    };
+    let path = picked.into_path().map_err(|e| e.to_string())?;
+    match scope {
+        ExportScope::Visible => {
+            let mut text = lines.join("\n");
+            text.push('\n');
+            std::fs::write(&path, text)
+        }
+        ExportScope::File => {
+            let source = LOG_FILE.get().ok_or("log file is not set up")?;
+            std::fs::copy(source, &path).map(|_| ())
+        }
+    }
+    .map_err(|e| e.to_string())?;
+    log::info!("logs exported ({:?}, {} lines given): {}", scope, lines.len(), path.display());
+    Ok(Some(path.display().to_string()))
 }
 
 // Convenience aliases — identical to log::* but discoverable as a set.

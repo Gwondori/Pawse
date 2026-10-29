@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -9,6 +10,7 @@ import {
     Flex,
     Group,
     Highlight,
+    Menu,
     ScrollArea,
     Select,
     Stack,
@@ -32,10 +34,35 @@ const LEVEL_COLORS: Record<string, string> = {
     error: "red",
 };
 
+// Time, level and source columns are left out of a drag selection, so copying
+// several rows gives only the messages, one per line.
+const NO_SELECT: CSSProperties = { userSelect: "none", WebkitUserSelect: "none" };
+
+// How long the export result stays next to the title.
+const EXPORT_NOTE_MS = 4000;
+
+// The two things the Export menu saves (src-tauri logger::ExportScope).
+type ExportScope = "visible" | "file";
+
+interface ExportNote {
+    ok: boolean;
+    text: string;
+}
+
 let autoCounter = 0;
 
 function testLog(level: string, message: string) {
     invoke("relay_log", { level, message, source: "frontend" }).catch(() => {});
+}
+
+// One exported line, in the same shape as the log file: [time LEVEL source] message.
+function exportLine(e: LogEntry): string {
+    return `[${e.timestamp} ${e.level.toUpperCase().padEnd(5)} ${e.source}] ${e.message}`;
+}
+
+// The file name part of a saved path (Windows or POSIX separators).
+function fileName(path: string): string {
+    return path.split(/[\\/]/).pop() ?? path;
 }
 
 function LogViewerContent() {
@@ -49,6 +76,9 @@ function LogViewerContent() {
     const [showTest, setShowTest] = useState(false);
     const [search, setSearch] = useState("");
     const [caseSensitive, setCaseSensitive] = useState(false);
+    const [exporting, setExporting] = useState(false);
+    const [exportNote, setExportNote] = useState<ExportNote | null>(null);
+    const exportNoteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(() => {
         // Load buffered history first.
@@ -64,6 +94,7 @@ function LogViewerContent() {
         return () => {
             promise.then((unlisten) => unlisten());
             if (autoIntervalRef.current) clearInterval(autoIntervalRef.current);
+            if (exportNoteTimer.current) clearTimeout(exportNoteTimer.current);
         };
     }, []);
 
@@ -74,17 +105,36 @@ function LogViewerContent() {
 
     const MAX_RENDERED = 500;
     const query = search.trim();
-    const filtered = entries
-        .filter((e) => {
-            const levelOk = filter === "all" || !filter || e.level === filter;
-            if (!query) return levelOk;
-            const [msg, src] = caseSensitive
-                ? [e.message, e.source]
-                : [e.message.toLowerCase(), e.source.toLowerCase()];
-            const q = caseSensitive ? query : query.toLowerCase();
-            return levelOk && (msg.includes(q) || src.includes(q));
-        })
-        .slice(-MAX_RENDERED);
+    // Every entry that passes the level filter and search. Only the last
+    // MAX_RENDERED are drawn, but "visible" export saves all of them.
+    const matched = entries.filter((e) => {
+        const levelOk = filter === "all" || !filter || e.level === filter;
+        if (!query) return levelOk;
+        const [msg, src] = caseSensitive
+            ? [e.message, e.source]
+            : [e.message.toLowerCase(), e.source.toLowerCase()];
+        const q = caseSensitive ? query : query.toLowerCase();
+        return levelOk && (msg.includes(q) || src.includes(q));
+    });
+    const filtered = matched.slice(-MAX_RENDERED);
+
+    const showExportNote = (note: ExportNote) => {
+        setExportNote(note);
+        if (exportNoteTimer.current) clearTimeout(exportNoteTimer.current);
+        exportNoteTimer.current = setTimeout(() => setExportNote(null), EXPORT_NOTE_MS);
+    };
+
+    // The save dialog opens in the backend. A cancelled dialog resolves to null.
+    const exportLogs = (scope: ExportScope) => {
+        setExporting(true);
+        const lines = scope === "visible" ? matched.map(exportLine) : [];
+        invoke<string | null>("export_logs", { scope, lines })
+            .then((path) => {
+                if (path) showExportNote({ ok: true, text: `저장함: ${fileName(path)}` });
+            })
+            .catch((e) => showExportNote({ ok: false, text: `저장 실패: ${String(e)}` }))
+            .finally(() => setExporting(false));
+    };
 
     const startAutoLog = () => {
         if (autoIntervalRef.current) return;
@@ -110,7 +160,14 @@ function LogViewerContent() {
         <Stack h="100vh" p="md" gap="sm" style={{ boxSizing: "border-box" }}>
             {/* Header */}
             <Group justify="space-between" align="center">
-                <Title order={4}>Log Viewer</Title>
+                <Group gap="xs">
+                    <Title order={4}>Log Viewer</Title>
+                    {exportNote && (
+                        <Text size="xs" c={exportNote.ok ? "teal" : "red"}>
+                            {exportNote.text}
+                        </Text>
+                    )}
+                </Group>
                 <Group gap="xs" style={{ flex: 1 }} justify="flex-end">
                 <TextInput
                         size="xs"
@@ -153,6 +210,19 @@ function LogViewerContent() {
                     >
                         Auto-scroll
                     </Button>
+                    <Menu position="bottom-end" withinPortal={false}>
+                        <Menu.Target>
+                            <Button size="xs" variant="outline" loading={exporting}>
+                                Export ▾
+                            </Button>
+                        </Menu.Target>
+                        <Menu.Dropdown>
+                            <Menu.Item disabled={matched.length === 0} onClick={() => exportLogs("visible")}>
+                                보이는 로그 ({matched.length}줄)
+                            </Menu.Item>
+                            <Menu.Item onClick={() => exportLogs("file")}>로그 파일 전체</Menu.Item>
+                        </Menu.Dropdown>
+                    </Menu>
                     <Button
                         size="xs"
                         variant="subtle"
@@ -186,7 +256,7 @@ function LogViewerContent() {
                                     size="xs"
                                     c="dimmed"
                                     ff="monospace"
-                                    style={{ whiteSpace: "nowrap", flexShrink: 0 }}
+                                    style={{ whiteSpace: "nowrap", flexShrink: 0, ...NO_SELECT }}
                                 >
                                     {(() => {
                                         const d = new Date(entry.timestamp);
@@ -202,7 +272,7 @@ function LogViewerContent() {
                                 <Badge
                                     size="xs"
                                     color={LEVEL_COLORS[entry.level] ?? "gray"}
-                                    style={{ flexShrink: 0 }}
+                                    style={{ flexShrink: 0, ...NO_SELECT }}
                                 >
                                     {entry.level.toUpperCase()}
                                 </Badge>
@@ -210,7 +280,7 @@ function LogViewerContent() {
                                     size="xs"
                                     variant="outline"
                                     color="gray"
-                                    style={{ flexShrink: 0 }}
+                                    style={{ flexShrink: 0, ...NO_SELECT }}
                                 >
                                     {entry.source}
                                 </Badge>
