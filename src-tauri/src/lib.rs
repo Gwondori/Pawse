@@ -2,7 +2,14 @@ pub(crate) mod logger;
 
 use tauri::{AppHandle, Manager};
 
+#[cfg(desktop)]
+const MAIN_WINDOW_LABEL: &str = "main";
 const LOG_WINDOW_LABEL: &str = "log-viewer";
+
+// Set once the main window is destroyed. The log viewer then closes for real
+// instead of hiding.
+#[cfg(desktop)]
+static MAIN_WINDOW_DESTROYED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[tauri::command]
 fn test_rust_log() {
@@ -12,10 +19,10 @@ fn test_rust_log() {
     log::error!("Rust error 테스트");
 }
 
+// Async on purpose: the first call creates the log viewer window, and
+// building a window from a sync command deadlocks on Windows (wry#583).
 #[tauri::command]
-fn toggle_log_window(app: AppHandle) {
-    // On mobile there is no second window, so this resolves to None and the
-    // command does nothing. The frontend can call it unconditionally.
+async fn toggle_log_window(app: AppHandle) {
     if let Some(window) = app.get_webview_window(LOG_WINDOW_LABEL) {
         if window.is_visible().unwrap_or(false) {
             let _ = window.hide();
@@ -23,66 +30,64 @@ fn toggle_log_window(app: AppHandle) {
             let _ = window.show();
             let _ = window.set_focus();
         }
+        return;
+    }
+    // On mobile there is no second window, so the command does nothing.
+    // The frontend can call it unconditionally.
+    #[cfg(desktop)]
+    if let Err(e) = open_log_window(&app) {
+        log::warn!("log window open failed: {}", e);
     }
 }
 
-// Sets up the log viewer window and ties its lifetime to the main window.
-// Desktop only: Android and iOS run a single webview, so there is no second
-// window to create there.
+// Creates the log viewer window on first use. Pre-creating it (hidden) in
+// setup put a second WebView2 on the startup path and kept the main window
+// blank for seconds on Windows.
 #[cfg(desktop)]
-fn setup_log_window(app: &tauri::App) -> tauri::Result<()> {
-    use std::sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc,
-    };
+fn open_log_window(app: &AppHandle) -> tauri::Result<()> {
+    use std::sync::atomic::Ordering;
     use tauri::{WebviewUrl, WebviewWindowBuilder};
 
-    // Pre-create the log viewer window (hidden) during setup so that
-    // WebView2 initialises on the main thread before the event loop
-    // starts. Creating it later from an IPC command handler deadlocks
-    // on Windows (wry#583).
-    let log_window = WebviewWindowBuilder::new(
-        app,
-        LOG_WINDOW_LABEL,
-        WebviewUrl::App("/log-viewer".into()),
-    )
-    .title("Log Viewer")
-    .inner_size(900.0, 550.0)
-    .visible(false)
-    .build()?;
+    let log_window = WebviewWindowBuilder::new(app, LOG_WINDOW_LABEL, WebviewUrl::App("/log-viewer".into()))
+        .title("Log Viewer")
+        .inner_size(900.0, 550.0)
+        .build()?;
 
-    // Shared flag: when the main window is closing, let the log viewer
-    // close naturally so WebView2 can clean up (avoids Chrome_WidgetWin
-    // unregister error on Windows).
-    let shutting_down = Arc::new(AtomicBool::new(false));
-
+    // Closing only hides the viewer while the app runs. Once the main window
+    // is gone, let it close naturally so WebView2 cleans up (avoids
+    // Chrome_WidgetWin unregister error on Windows).
     let win = log_window.clone();
-    let shutting_down_ref = shutting_down.clone();
     log_window.on_window_event(move |event| {
         if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-            if shutting_down_ref.load(Ordering::Relaxed) {
-                // App is exiting — allow natural close so WebView2 cleans up.
-            } else {
+            if !MAIN_WINDOW_DESTROYED.load(Ordering::Relaxed) {
                 api.prevent_close();
                 let _ = win.hide();
             }
         }
     });
-
-    // When the main window is destroyed, signal shutdown and close the
-    // log viewer normally. The event loop then exits once both windows
-    // are destroyed, without needing an explicit exit() call.
-    let log_win = log_window.clone();
-    if let Some(main_window) = app.get_webview_window("main") {
-        main_window.on_window_event(move |event| {
-            if let tauri::WindowEvent::Destroyed = event {
-                shutting_down.store(true, Ordering::Relaxed);
-                let _ = log_win.close();
-            }
-        });
-    }
-
     Ok(())
+}
+
+// Ties the log viewer's lifetime to the main window: when the main window is
+// destroyed, signal shutdown and close the log viewer (if it was opened)
+// normally. The event loop then exits once both windows are destroyed,
+// without needing an explicit exit() call.
+#[cfg(desktop)]
+fn close_log_window_with_main(app: &tauri::App) {
+    use std::sync::atomic::Ordering;
+
+    let Some(main_window) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
+        return;
+    };
+    let handle = app.handle().clone();
+    main_window.on_window_event(move |event| {
+        if let tauri::WindowEvent::Destroyed = event {
+            MAIN_WINDOW_DESTROYED.store(true, Ordering::Relaxed);
+            if let Some(log_window) = handle.get_webview_window(LOG_WINDOW_LABEL) {
+                let _ = log_window.close();
+            }
+        }
+    });
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -101,7 +106,7 @@ pub fn run() {
             logger::setup(log_file)?;
 
             #[cfg(desktop)]
-            setup_log_window(app)?;
+            close_log_window_with_main(app);
 
             log::info!("Application started");
             Ok(())
