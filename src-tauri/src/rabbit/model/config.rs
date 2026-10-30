@@ -27,9 +27,9 @@ impl SecondsRange {
 pub struct SimConfig {
     pub gravity: f64,
     pub max_fall_speed: f64,
-    /// 깡총 걸음 한 주기 동안 나아가는 거리(몸 가로폭 대비 비율). Rive 걷기 애니메이션과 일치해야 한다.
+    /// 걸음 한 주기 동안 나아가는 거리(몸 가로폭 대비 비율). 걷는 속도는 몸 가로폭 x 이 값 / walk_cycle_seconds 이다.
     pub walk_stride_ratio: f64,
-    /// 깡총 걸음 한 주기의 길이(초). Rive 걷기 애니메이션과 일치해야 한다.
+    /// 걸음 한 주기의 길이(초). 스프라이트 걷기 프레임은 이동 거리로 넘기므로 이 값과 관계없이 발이 미끄러지지 않는다.
     pub walk_cycle_seconds: f64,
     /// 가장자리에서 뛰어내리거나 태어날 때 위로 튀어 오르는 속도.
     pub hop_speed: f64,

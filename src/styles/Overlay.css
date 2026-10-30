@@ -23,7 +23,7 @@ html.overlay-mode #root {
     cursor: grabbing;
 }
 
-/* 개체 캔버스(Rive WebGL2 또는 스프라이트 2D) 위에 2D 보조 레이어를 겹친다. */
+/* 스프라이트 캔버스 위에 2D 보조 레이어를 겹친다. */
 .overlay-canvas {
     position: absolute;
     inset: 0;

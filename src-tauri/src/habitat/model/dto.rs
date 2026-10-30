@@ -11,7 +11,7 @@ pub struct OverlayBinding {
     pub monitor: MonitorArea,
 }
 
-/// 자세. Rive view model의 pose 열거값과 이름이 같아야 한다.
+/// 자세. 스프라이트 설정(public/sprites/sprite.json)의 poses 키와 이름이 같아야 한다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Pose {
@@ -22,7 +22,7 @@ pub enum Pose {
     Held,
 }
 
-/// 무늬. Rive view model의 pattern 열거값과 이름이 같아야 한다.
+/// 무늬. 프론트엔드 types/overlay.ts 의 CoatPattern과 이름이 같아야 한다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PatternView {

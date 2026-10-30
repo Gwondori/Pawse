@@ -1,9 +1,9 @@
 // src-tauri/src/habitat/model/dto.rs 의 스냅샷 구조와 일치해야 한다.
 
-// Rive view model의 pose 열거값과 이름이 같다.
+// 자세. 스프라이트 설정(public/sprites/sprite.json)의 poses 키와 이름이 같다.
 export type RabbitPose = "idle" | "walk" | "fall" | "held";
 
-// Rive view model의 pattern 열거값과 이름이 같다.
+// 무늬. 대체 그래픽이 흰 부분을 그릴 때 쓴다.
 export type CoatPattern = "solid" | "dutch" | "broken";
 
 export type SurfaceKind = "window" | "ground" | "dock";

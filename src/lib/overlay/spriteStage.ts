@@ -1,6 +1,5 @@
 import type { RabbitFrame } from "./motion";
 import { cellOrigin, frameAt, parseManifest, SPRITE_BASE_URL, SPRITE_MANIFEST_URL, type SpriteManifest } from "./spriteManifest";
-import type { ActorStage } from "./stage";
 
 const JSON_CONTENT_TYPE = "application/json";
 // 여러 마리가 같은 박자로 움직이지 않도록 개체 ID마다 애니메이션 시작 시점을 이만큼씩 어긋나게 한다(초).
@@ -46,20 +45,13 @@ interface ActorState {
 }
 
 // 하나의 2D 캔버스에 여러 개체를 스프라이트로 그린다.
-export class SpriteStage implements ActorStage {
+export class SpriteStage {
     private readonly actors = new Map<number, ActorState>();
     private clock = 0;
 
     constructor(private readonly context: CanvasRenderingContext2D, private readonly manifest: SpriteManifest, private readonly images: Map<string, HTMLImageElement>) {}
 
-    requestFrame(callback: (time: number) => void): number {
-        return requestAnimationFrame(callback);
-    }
-
-    cancelFrame(id: number): void {
-        cancelAnimationFrame(id);
-    }
-
+    // 그리고 있는 개체가 있는지. 있으면 가만히 있어도 idle 동작이 있어 계속 그린다.
     hasActors(): boolean {
         return this.actors.size > 0;
     }

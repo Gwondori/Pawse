@@ -2,7 +2,7 @@ import { cssColor } from "./color";
 import type { RabbitFrame } from "./motion";
 import type { RabbitPose, SurfaceKind, SurfaceView } from "../../types/overlay";
 
-// 2D 보조 레이어. 발판 디버그 선과, Rive 에셋이 없을 때 쓰는 임시 네모 토끼를 그린다.
+// 2D 보조 레이어. 발판 디버그 선과, 스프라이트 에셋이 없을 때 쓰는 임시 네모 토끼를 그린다.
 
 const OUTLINE_FACTOR = 0.45;
 const OUTLINE_WIDTH = 1.5;
@@ -127,7 +127,7 @@ function drawRabbit(context: CanvasRenderingContext2D, frame: RabbitFrame, now: 
     context.restore();
 }
 
-// 무늬를 대략적으로 표시한다. 실제 무늬는 Rive 에셋이 그린다.
+// 무늬를 대략적으로 표시한다.
 function drawPattern(context: CanvasRenderingContext2D, frame: RabbitFrame, body: BodyRect): void {
     context.fillStyle = PATCH_COLOR;
     if (frame.view.pattern === "dutch") {
