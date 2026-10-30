@@ -11,10 +11,16 @@ html.overlay-mode #root {
     color-scheme: normal;
 }
 
+/* 오버레이는 커서가 토끼 위에 있을 때만 마우스 입력을 받으므로, 입력을 받는 동안은 항상 잡기 커서를 보인다. */
 .overlay-stage {
     position: relative;
     width: 100%;
     height: 100%;
+    cursor: grab;
+}
+
+.overlay-stage.is-grabbing {
+    cursor: grabbing;
 }
 
 /* Rive 캔버스(WebGL2) 위에 2D 보조 레이어를 겹친다. */

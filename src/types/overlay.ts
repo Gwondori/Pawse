@@ -1,7 +1,7 @@
 // src-tauri/src/habitat/model/dto.rs 의 스냅샷 구조와 일치해야 한다.
 
 // Rive view model의 pose 열거값과 이름이 같다.
-export type RabbitPose = "idle" | "walk" | "fall";
+export type RabbitPose = "idle" | "walk" | "fall" | "held";
 
 // Rive view model의 pattern 열거값과 이름이 같다.
 export type CoatPattern = "solid" | "dutch" | "broken";

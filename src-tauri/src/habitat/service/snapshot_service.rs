@@ -24,13 +24,16 @@ pub fn build(rabbits: &[Rabbit], surfaces: &[Surface], monitor: &MonitorArea, co
 }
 
 fn rabbit_view(rabbit: &Rabbit, origin: &Rect, config: &SimConfig) -> Option<RabbitView> {
-    let size = lifecycle_service::body_size(rabbit.stage, config);
-    let body = Rect::new(rabbit.x - size / 2.0, rabbit.y - size, size, size);
+    let body = lifecycle_service::body_rect(rabbit, config);
     if !body.intersects(origin)
     {
         return None;
     }
-    let pose = if rabbit.is_airborne()
+    let pose = if rabbit.is_held()
+    {
+        Pose::Held
+    }
+    else if rabbit.is_airborne()
     {
         Pose::Fall
     }
@@ -46,7 +49,7 @@ fn rabbit_view(rabbit: &Rabbit, origin: &Rect, config: &SimConfig) -> Option<Rab
         id: rabbit.id,
         x: rabbit.x - origin.x,
         y: rabbit.y - origin.y,
-        size,
+        size: body.width,
         fur_color: rabbit.coat.color.rgb(),
         pattern: pattern_view(rabbit.coat.pattern),
         facing: rabbit.facing.sign(),

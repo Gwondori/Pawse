@@ -5,6 +5,7 @@ use rand::Rng;
 use crate::rabbit::model::coat::{Coat, CoatPattern, FurColor};
 use crate::rabbit::model::config::SimConfig;
 use crate::rabbit::model::rabbit::{Behavior, Facing, Footing, LifeStage, Rabbit};
+use crate::utils::geometry::Rect;
 use crate::world::model::dto::MonitorArea;
 
 /// 몸 가로폭(point)을 반환한다.
@@ -14,6 +15,12 @@ pub fn body_size(stage: LifeStage, config: &SimConfig) -> f64 {
         LifeStage::Baby => config.baby_size,
         LifeStage::Adult => config.adult_size,
     }
+}
+
+/// 화면에서 몸이 차지하는 영역(전역 point)을 반환한다. 발 위치가 아랫변 중앙이다.
+pub fn body_rect(rabbit: &Rabbit, config: &SimConfig) -> Rect {
+    let size = body_size(rabbit.stage, config);
+    Rect::new(rabbit.x - size / 2.0, rabbit.y - size, size, size)
 }
 
 /// 걷는 속도(point/s). 보폭이 몸 크기에 비례하므로 새끼는 더 느리게 걷고, 발이 바닥에서 미끄러지지 않는다.

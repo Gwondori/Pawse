@@ -13,6 +13,8 @@ pub fn step(rabbit: &mut Rabbit, surfaces: &[Surface], monitors: &[MonitorArea],
     {
         Footing::Grounded { surface } => step_grounded(rabbit, surface, surfaces, config, dt, rng),
         Footing::Airborne { vx, vy } => step_airborne(rabbit, vx, vy, surfaces, monitors, config, dt, rng),
+        // 잡혀 있는 동안의 위치는 무리가 커서를 따라 정한다.
+        Footing::Held { .. } => {}
     }
 }
 

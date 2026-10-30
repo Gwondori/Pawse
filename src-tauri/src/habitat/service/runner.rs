@@ -1,12 +1,14 @@
-//! 서식지 메인 루프 한 틱의 처리. 창 목록/Dock 갱신, 시뮬레이션 진행, 스냅샷 배포를 담당한다.
+//! 서식지 메인 루프 한 틱의 처리. 창 목록/Dock 갱신, 포인터 입력, 시뮬레이션 진행, 스냅샷 배포를 담당한다.
 
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use crate::core::interval::Interval;
-use crate::habitat::adapter::SnapshotSink;
+use crate::habitat::adapter::{OverlayInput, PointerSource, SnapshotSink};
 use crate::habitat::model::config::HabitatConfig;
 use crate::habitat::model::dto::{OverlayBinding, OverlaySnapshot};
+use crate::habitat::model::input::PointerState;
+use crate::habitat::service::pointer_service::{self, PointerTracker};
 use crate::habitat::service::snapshot_service;
 use crate::habitat::HabitatState;
 use crate::utils::geometry::Rect;
@@ -18,7 +20,9 @@ use crate::world::service::surface_service;
 pub struct RunnerPorts {
     pub windows: Box<dyn WindowSource>,
     pub dock: Box<dyn DockSource>,
+    pub pointer: Box<dyn PointerSource>,
     pub sink: Arc<dyn SnapshotSink>,
+    pub input: Box<dyn OverlayInput>,
 }
 
 pub struct Runner {
@@ -30,6 +34,9 @@ pub struct Runner {
     dock_poll: Interval,
     /// 마지막으로 읽은 Dock 영역. 창 목록보다 드물게 읽으므로 보관해 두고 발판 계산에 쓴다.
     dock: Option<Rect>,
+    tracker: PointerTracker,
+    /// 지금 마우스 입력을 받고 있는 오버레이 label. 바뀔 때만 창 설정을 바꾼다.
+    interactive: Option<String>,
 }
 
 impl Runner {
@@ -42,11 +49,13 @@ impl Runner {
             window_poll: Interval::new(config.window_poll_interval),
             dock_poll: Interval::new(config.dock_poll_interval),
             dock: None,
+            tracker: PointerTracker::default(),
+            interactive: None,
         }
     }
 
     pub fn on_tick(&mut self, dt: f64) {
-        // 창 목록과 Dock 조회는 OS 호출이므로 무리 잠금 밖에서 수행한다.
+        // 창 목록, Dock, 포인터 조회는 OS 호출이므로 무리 잠금 밖에서 수행한다.
         if self.dock_poll.advance(dt)
         {
             self.dock = self.ports.dock.dock_frame();
@@ -59,28 +68,51 @@ impl Runner {
         {
             None
         };
+        let pointer = self.ports.pointer.read();
 
         let show_surfaces = self.state.show_surfaces.load(Ordering::Relaxed);
-        let snapshots: Vec<(String, OverlaySnapshot)> = {
+        let (snapshots, hovering): (Vec<(String, OverlaySnapshot)>, bool) = {
             let mut colony = self.state.colony();
             if let Some(windows) = windows
             {
                 let surfaces = surface_service::build_surfaces(&windows, colony.monitors(), self.dock.as_ref(), &self.world_config);
                 colony.set_surfaces(surfaces);
             }
+            let hovering = self.tracker.update(&mut colony, pointer);
             colony.tick(dt);
-            self.overlays
+            let snapshots = self
+                .overlays
                 .iter()
                 .map(|overlay| {
                     let snapshot = snapshot_service::build(colony.rabbits(), colony.surfaces(), &overlay.monitor, colony.config(), show_surfaces);
                     (overlay.label.clone(), snapshot)
                 })
-                .collect()
+                .collect();
+            (snapshots, hovering)
         };
 
+        self.update_interactive(pointer.filter(|_| hovering));
         for (label, snapshot) in snapshots
         {
             self.ports.sink.publish(&label, snapshot);
         }
+    }
+
+    /// 커서 아래 오버레이만 마우스 입력을 받게 한다. hover가 None이면 모든 오버레이가 입력을 통과시킨다.
+    fn update_interactive(&mut self, hover: Option<PointerState>) {
+        let target = hover.and_then(|pointer| pointer_service::overlay_at(&self.overlays, pointer.x, pointer.y)).map(|overlay| overlay.label.clone());
+        if target == self.interactive
+        {
+            return;
+        }
+        if let Some(label) = &self.interactive
+        {
+            self.ports.input.set_interactive(label, false);
+        }
+        if let Some(label) = &target
+        {
+            self.ports.input.set_interactive(label, true);
+        }
+        self.interactive = target;
     }
 }

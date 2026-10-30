@@ -26,6 +26,13 @@ describe("rabbitBody", () => {
         expect(body.top + body.height).toBeCloseTo(FRAME.y);
     });
 
+    it("stretches a held rabbit more than a falling one", () => {
+        const held = rabbitBody({ ...FRAME, view: { ...FRAME.view, pose: "held" } }, 0);
+        const fall = rabbitBody({ ...FRAME, view: { ...FRAME.view, pose: "fall" } }, 0);
+        expect(held.height).toBeGreaterThan(fall.height);
+        expect(held.top + held.height).toBeCloseTo(FRAME.y);
+    });
+
     it("never sinks a walking rabbit below its feet", () => {
         for (let now = 0; now < 1000; now += 37) {
             const body = rabbitBody({ ...FRAME, view: { ...FRAME.view, pose: "walk" } }, now);

@@ -17,6 +17,8 @@ use crate::rabbit::service::colony_service::Colony;
 use crate::world::adapter::{create_dock_source, create_window_source, monitor_source};
 use crate::world::model::config::WorldConfig;
 use adapter::channel_sink::ChannelSink;
+use adapter::create_pointer_source;
+use adapter::overlay_window::WindowOverlayInput;
 use model::config::HabitatConfig;
 use service::runner::{Runner, RunnerPorts};
 
@@ -69,7 +71,13 @@ pub fn start(app: &AppHandle, open_log_viewer: fn(&AppHandle)) -> tauri::Result<
     let overlays = adapter::overlay_window::open_overlays(app, &monitors)?;
     controller::tray::install(app, state.clone(), open_log_viewer)?;
 
-    let ports = RunnerPorts { windows: create_window_source(), dock: create_dock_source(), sink };
+    let ports = RunnerPorts {
+        windows: create_window_source(),
+        dock: create_dock_source(),
+        pointer: create_pointer_source(),
+        sink,
+        input: Box::new(WindowOverlayInput::new(app)),
+    };
     let mut runner = Runner::new(state, ports, overlays, WorldConfig::default(), &habitat_config);
     let ticker = ticker::spawn("habitat-loop", habitat_config.tick_interval, habitat_config.max_step, move |dt| runner.on_tick(dt))?;
     app.manage(HabitatLoop(ticker));

@@ -37,6 +37,11 @@ impl Rect {
         self.top() <= y && y < self.bottom()
     }
 
+    /// 점 (x, y)가 사각형 안에 있는지 확인한다. 왼쪽/위 변은 포함하고 오른쪽/아래 변은 제외한다.
+    pub fn contains(&self, x: f64, y: f64) -> bool {
+        self.left() <= x && x < self.right() && self.contains_y(y)
+    }
+
     /// 두 사각형이 겹치는 영역이 있는지 확인한다.
     pub fn intersects(&self, other: &Rect) -> bool {
         self.left() < other.right() && other.left() < self.right() && self.top() < other.bottom() && other.top() < self.bottom()
@@ -166,6 +171,14 @@ mod tests {
         let mask = [Span::new(0.0, 100.0), Span::new(100.0, 200.0)];
         let result = intersect_spans(&[Span::new(50.0, 150.0)], &mask);
         assert_eq!(result, vec![Span::new(50.0, 100.0), Span::new(100.0, 150.0)]);
+    }
+
+    #[test]
+    fn rect_contains_point_is_half_open() {
+        let rect = Rect::new(10.0, 10.0, 20.0, 20.0);
+        assert!(rect.contains(10.0, 10.0));
+        assert!(!rect.contains(30.0, 20.0));
+        assert!(!rect.contains(20.0, 30.0));
     }
 
     #[test]

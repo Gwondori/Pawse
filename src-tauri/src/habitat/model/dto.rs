@@ -18,6 +18,8 @@ pub enum Pose {
     Idle,
     Walk,
     Fall,
+    /// 마우스에 잡혀 매달려 있다.
+    Held,
 }
 
 /// 무늬. Rive view model의 pattern 열거값과 이름이 같아야 한다.

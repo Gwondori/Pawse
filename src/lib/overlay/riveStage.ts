@@ -150,7 +150,8 @@ class RabbitActor {
             if (this.pose) {
                 this.pose.value = view.pose;
             }
-            if (last?.pose === "fall" && view.pose !== "fall") {
+            // 떨어지다가 잡힌 경우(fall -> held)는 착지가 아니다.
+            if (last?.pose === "fall" && (view.pose === "idle" || view.pose === "walk")) {
                 this.land?.trigger();
             }
         }

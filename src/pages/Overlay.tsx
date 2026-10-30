@@ -9,18 +9,22 @@ import type { OverlaySnapshot, SurfaceView } from "../types/overlay";
 // 한 프레임에 진행할 수 있는 최대 시간(초). 오래 멈췄다가 돌아와도 애니메이션이 건너뛰지 않게 한다.
 const MAX_FRAME_SECONDS = 0.1;
 const MS_PER_SECOND = 1000;
+// 토끼를 잡고 있는 동안 오버레이에 붙이는 클래스. 커서를 grabbing 모양으로 바꾼다.
+const GRABBING_CLASS = "is-grabbing";
 
 // 모니터 하나를 덮는 투명 오버레이.
 // Rust 스냅샷을 받아 보간하고, Rive 캔버스에 토끼를, 2D 캔버스에 발판(디버그)과 대체 그래픽을 그린다.
 function Overlay() {
+    const stageRef = useRef<HTMLDivElement>(null);
     const riveCanvasRef = useRef<HTMLCanvasElement>(null);
     const layerCanvasRef = useRef<HTMLCanvasElement>(null);
 
     useEffect(() => {
+        const stageElement = stageRef.current;
         const riveCanvas = riveCanvasRef.current;
         const layerCanvas = layerCanvasRef.current;
         const layer = layerCanvas?.getContext("2d");
-        if (!riveCanvas || !layerCanvas || !layer) {
+        if (!stageElement || !riveCanvas || !layerCanvas || !layer) {
             return;
         }
 
@@ -84,6 +88,7 @@ function Overlay() {
         channel.onmessage = (snapshot) => {
             tracker.update(snapshot.rabbits, performance.now());
             surfaces = snapshot.surfaces;
+            stageElement.classList.toggle(GRABBING_CLASS, snapshot.rabbits.some((rabbit) => rabbit.pose === "held"));
             scheduleFrame();
         };
 
@@ -122,7 +127,7 @@ function Overlay() {
     }, []);
 
     return (
-        <div className="overlay-stage">
+        <div ref={stageRef} className="overlay-stage">
             <canvas ref={riveCanvasRef} className="overlay-canvas" />
             <canvas ref={layerCanvasRef} className="overlay-canvas" />
         </div>

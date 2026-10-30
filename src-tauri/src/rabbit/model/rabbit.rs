@@ -47,6 +47,8 @@ pub enum Footing {
     Grounded { surface: SurfaceKey },
     /// 공중에 있다. 속도 단위는 point/s이다.
     Airborne { vx: f64, vy: f64 },
+    /// 마우스에 잡혀 있다. dx, dy는 잡은 지점(커서)에서 발 위치까지의 거리이다.
+    Held { dx: f64, dy: f64 },
 }
 
 /// 토끼 개체. 위치(x, y)는 발 중앙의 전역 point 좌표이다.
@@ -69,5 +71,9 @@ pub struct Rabbit {
 impl Rabbit {
     pub fn is_airborne(&self) -> bool {
         matches!(self.footing, Footing::Airborne { .. })
+    }
+
+    pub fn is_held(&self) -> bool {
+        matches!(self.footing, Footing::Held { .. })
     }
 }

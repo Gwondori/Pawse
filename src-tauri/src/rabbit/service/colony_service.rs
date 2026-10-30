@@ -7,7 +7,7 @@ use rand::seq::index::sample;
 use rand::SeedableRng;
 
 use crate::rabbit::model::config::SimConfig;
-use crate::rabbit::model::rabbit::{LifeStage, Rabbit};
+use crate::rabbit::model::rabbit::{Behavior, Footing, LifeStage, Rabbit};
 use crate::rabbit::service::{lifecycle_service, physics_service};
 use crate::world::model::dto::{MonitorArea, Surface};
 
@@ -103,6 +103,50 @@ impl Colony {
         Ok(id)
     }
 
+    /// (x, y)를 덮고 있는 토끼 중 맨 위에 그려지는 개체의 ID를 반환한다. 목록의 뒤쪽 개체가 위에 그려진다.
+    pub fn rabbit_at(&self, x: f64, y: f64) -> Option<u64> {
+        self.rabbits.iter().rev().find(|rabbit| lifecycle_service::body_rect(rabbit, &self.config).contains(x, y)).map(|rabbit| rabbit.id)
+    }
+
+    /// 잡혀 있는 토끼가 있는지 확인한다.
+    pub fn is_holding(&self) -> bool {
+        self.rabbits.iter().any(Rabbit::is_held)
+    }
+
+    /// (x, y)에 있는 토끼를 잡는다. 잡힌 토끼는 맨 위에 그려지도록 목록 끝으로 옮긴다. 잡은 토끼의 ID를 반환한다.
+    pub fn grab_at(&mut self, x: f64, y: f64) -> Option<u64> {
+        let id = self.rabbit_at(x, y)?;
+        let index = self.rabbits.iter().position(|rabbit| rabbit.id == id)?;
+        let mut rabbit = self.rabbits.remove(index);
+        rabbit.footing = Footing::Held { dx: rabbit.x - x, dy: rabbit.y - y };
+        rabbit.behavior = Behavior::Idle;
+        self.rabbits.push(rabbit);
+        Some(id)
+    }
+
+    /// 잡혀 있는 토끼를 커서 위치 (x, y)로 옮긴다. 잡은 지점과 발 사이의 거리는 유지한다.
+    pub fn move_held(&mut self, x: f64, y: f64) {
+        for rabbit in self.rabbits.iter_mut()
+        {
+            if let Footing::Held { dx, dy } = rabbit.footing
+            {
+                rabbit.x = x + dx;
+                rabbit.y = y + dy;
+            }
+        }
+    }
+
+    /// 잡혀 있는 토끼를 놓는다. 놓인 자리에서 수직으로 떨어진다. 놓은 토끼의 ID 목록을 반환한다.
+    pub fn release_held(&mut self) -> Vec<u64> {
+        let mut released = Vec::new();
+        for rabbit in self.rabbits.iter_mut().filter(|rabbit| rabbit.is_held())
+        {
+            rabbit.footing = Footing::Airborne { vx: 0.0, vy: 0.0 };
+            released.push(rabbit.id);
+        }
+        released
+    }
+
     fn take_id(&mut self) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
@@ -158,5 +202,52 @@ mod tests {
         let baby = colony.rabbits().iter().find(|rabbit| rabbit.id == id).unwrap();
         assert_eq!(baby.stage, LifeStage::Baby);
         assert_eq!(colony.rabbits().len(), 3);
+    }
+
+    fn landed_colony() -> Colony {
+        let mut colony = colony();
+        colony.populate_if_empty();
+        for _ in 0..66
+        {
+            colony.tick(1.0 / 60.0);
+        }
+        colony
+    }
+
+    fn rabbit(colony: &Colony, id: u64) -> Rabbit {
+        colony.rabbits().iter().find(|rabbit| rabbit.id == id).unwrap().clone()
+    }
+
+    #[test]
+    fn grabbed_rabbit_follows_pointer_and_drops_straight_down() {
+        let mut colony = landed_colony();
+        let (grab_x, grab_y) = (colony.rabbits()[0].x, colony.rabbits()[0].y - 10.0);
+        let id = colony.grab_at(grab_x, grab_y).unwrap();
+        let before = rabbit(&colony, id);
+        assert!(before.is_held());
+        assert_eq!(colony.rabbits().last().unwrap().id, id);
+
+        colony.move_held(grab_x + 200.0, grab_y - 300.0);
+        colony.tick(1.0 / 60.0);
+        let held = rabbit(&colony, id);
+        assert_eq!((held.x, held.y), (before.x + 200.0, before.y - 300.0));
+
+        assert_eq!(colony.release_held(), vec![id]);
+        assert_eq!(rabbit(&colony, id).footing, Footing::Airborne { vx: 0.0, vy: 0.0 });
+        for _ in 0..60
+        {
+            colony.tick(1.0 / 60.0);
+        }
+        let dropped = rabbit(&colony, id);
+        assert_eq!((dropped.x, dropped.y), (held.x, 725.0));
+        assert!(!dropped.is_airborne());
+    }
+
+    #[test]
+    fn grabbing_empty_space_does_nothing() {
+        let mut colony = landed_colony();
+        assert_eq!(colony.grab_at(-500.0, -500.0), None);
+        assert!(!colony.is_holding());
+        assert!(colony.release_held().is_empty());
     }
 }

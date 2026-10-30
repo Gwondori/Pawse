@@ -1,6 +1,6 @@
 import { cssColor } from "./color";
 import type { RabbitFrame } from "./motion";
-import type { SurfaceKind, SurfaceView } from "../../types/overlay";
+import type { RabbitPose, SurfaceKind, SurfaceView } from "../../types/overlay";
 
 // 2D 보조 레이어. 발판 디버그 선과, Rive 에셋이 없을 때 쓰는 임시 네모 토끼를 그린다.
 
@@ -18,7 +18,14 @@ const DUTCH_BAND_RATIO = 0.45;
 const SPOT_RADIUS_RATIO = 0.16;
 const WALK_BOB_RATIO = 0.06;
 const WALK_BOB_PERIOD_MS = 250;
-const FALL_STRETCH = 1.15;
+
+// 자세별 세로 늘림 비율. 떨어질 때와 잡혀 매달릴 때 몸이 길어진다.
+const POSE_STRETCH: Record<RabbitPose, number> = {
+    idle: 1,
+    walk: 1,
+    fall: 1.15,
+    held: 1.3,
+};
 
 const SURFACE_STROKE: Record<SurfaceKind, string> = {
     window: "rgba(255, 72, 72, 0.9)",
@@ -37,8 +44,9 @@ export interface BodyRect {
 // 자세에 따른 몸 사각형을 계산한다. 발 위치(x, y)가 아랫변 중앙이다.
 export function rabbitBody(frame: RabbitFrame, now: number): BodyRect {
     const { view } = frame;
-    const height = view.pose === "fall" ? view.size * FALL_STRETCH : view.size;
-    const width = view.pose === "fall" ? view.size / FALL_STRETCH : view.size;
+    const stretch = POSE_STRETCH[view.pose];
+    const height = view.size * stretch;
+    const width = view.size / stretch;
     const bob = view.pose === "walk"
         ? Math.abs(Math.sin((now / WALK_BOB_PERIOD_MS) * Math.PI)) * view.size * WALK_BOB_RATIO
         : 0;
