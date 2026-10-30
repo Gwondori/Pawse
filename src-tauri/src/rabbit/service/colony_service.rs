@@ -165,8 +165,8 @@ mod tests {
         vec![MonitorArea { index: 0, bounds: Rect::new(0.0, 0.0, 1000.0, 800.0), work: Rect::new(0.0, 25.0, 1000.0, 700.0) }]
     }
 
-    fn colony() -> Colony {
-        let mut colony = Colony::new(SimConfig::default(), monitors(), 42);
+    fn colony(population: usize) -> Colony {
+        let mut colony = Colony::new(SimConfig { initial_population: population, ..SimConfig::default() }, monitors(), 42);
         let config = WorldConfig { ground_at_screen_bottom: false, ..WorldConfig::default() };
         colony.set_surfaces(surface_service::build_surfaces(&[], &monitors(), None, &config));
         colony
@@ -174,7 +174,7 @@ mod tests {
 
     #[test]
     fn founders_fall_to_the_ground() {
-        let mut colony = colony();
+        let mut colony = colony(2);
         colony.populate_if_empty();
         assert_eq!(colony.rabbits().len(), 2);
         // 작업 영역 위에서 바닥까지 약 0.9초가 걸리고, 착지 후에는 최소 대기 시간 동안 멈춰 있다.
@@ -187,15 +187,15 @@ mod tests {
 
     #[test]
     fn populate_does_nothing_when_rabbits_exist() {
-        let mut colony = colony();
+        let mut colony = colony(1);
         colony.populate_if_empty();
         colony.populate_if_empty();
-        assert_eq!(colony.rabbits().len(), 2);
+        assert_eq!(colony.rabbits().len(), 1);
     }
 
     #[test]
     fn breeding_needs_two_adults() {
-        let mut colony = colony();
+        let mut colony = colony(2);
         assert_eq!(colony.breed(), Err(BreedError::NotEnoughAdults));
         colony.populate_if_empty();
         let id = colony.breed().unwrap();
@@ -205,7 +205,7 @@ mod tests {
     }
 
     fn landed_colony() -> Colony {
-        let mut colony = colony();
+        let mut colony = colony(2);
         colony.populate_if_empty();
         for _ in 0..66
         {

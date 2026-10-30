@@ -72,7 +72,7 @@ impl Default for SimConfig {
             edge_drop_chance: 0.35,
             coat_mutation_chance: 0.1,
             rescue_margin: 400.0,
-            initial_population: 2,
+            initial_population: 1,
         }
     }
 }
