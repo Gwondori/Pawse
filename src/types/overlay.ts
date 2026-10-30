@@ -6,7 +6,7 @@ export type RabbitPose = "idle" | "walk" | "fall";
 // Rive view model의 pattern 열거값과 이름이 같다.
 export type CoatPattern = "solid" | "dutch" | "broken";
 
-export type SurfaceKind = "window" | "ground";
+export type SurfaceKind = "window" | "ground" | "dock";
 
 export interface RabbitView {
     id: number;

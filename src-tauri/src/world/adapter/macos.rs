@@ -86,12 +86,12 @@ impl WindowSource for MacWindowSource {
     }
 }
 
-fn find_value(dict: &CFDictionary, key: CFStringRef) -> Option<CFType> {
+pub(super) fn find_value(dict: &CFDictionary, key: CFStringRef) -> Option<CFType> {
     let value = dict.find(key as *const c_void)?;
     // Safety: 사전이 소유한 값이므로 get rule로 참조만 얻는다.
     Some(unsafe { CFType::wrap_under_get_rule(*value) })
 }
 
-fn number_value(dict: &CFDictionary, key: CFStringRef) -> Option<CFNumber> {
+pub(super) fn number_value(dict: &CFDictionary, key: CFStringRef) -> Option<CFNumber> {
     find_value(dict, key)?.downcast::<CFNumber>()
 }

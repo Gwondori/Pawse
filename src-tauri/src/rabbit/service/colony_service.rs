@@ -123,7 +123,8 @@ mod tests {
 
     fn colony() -> Colony {
         let mut colony = Colony::new(SimConfig::default(), monitors(), 42);
-        colony.set_surfaces(surface_service::build_surfaces(&[], &monitors(), &WorldConfig::default()));
+        let config = WorldConfig { ground_at_screen_bottom: false, ..WorldConfig::default() };
+        colony.set_surfaces(surface_service::build_surfaces(&[], &monitors(), None, &config));
         colony
     }
 

@@ -23,6 +23,7 @@ const FALL_STRETCH = 1.15;
 const SURFACE_STROKE: Record<SurfaceKind, string> = {
     window: "rgba(255, 72, 72, 0.9)",
     ground: "rgba(64, 156, 255, 0.9)",
+    dock: "rgba(72, 200, 120, 0.9)",
 };
 const SURFACE_LINE_WIDTH = 2;
 

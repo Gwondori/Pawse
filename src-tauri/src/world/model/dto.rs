@@ -17,11 +17,12 @@ pub struct MonitorArea {
     pub work: Rect,
 }
 
-/// 발판 식별자. 창 발판은 창 ID로, 바닥 발판은 모니터 인덱스로 구분한다.
+/// 발판 식별자. 창 발판은 창 ID로, 바닥 발판은 모니터 인덱스로 구분한다. Dock은 하나뿐이다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SurfaceKey {
     Window(u64),
     Ground(usize),
+    Dock,
 }
 
 /// 토끼가 설 수 있는 수평 발판.

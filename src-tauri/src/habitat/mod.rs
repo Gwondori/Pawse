@@ -14,11 +14,11 @@ use tauri::{AppHandle, Manager};
 use crate::core::ticker::{self, Ticker};
 use crate::rabbit::model::config::SimConfig;
 use crate::rabbit::service::colony_service::Colony;
-use crate::world::adapter::{create_window_source, monitor_source};
+use crate::world::adapter::{create_dock_source, create_window_source, monitor_source};
 use crate::world::model::config::WorldConfig;
 use adapter::channel_sink::ChannelSink;
 use model::config::HabitatConfig;
-use service::runner::Runner;
+use service::runner::{Runner, RunnerPorts};
 
 /// 루프 스레드와 트레이가 함께 쓰는 상태.
 pub struct HabitatState {
@@ -69,7 +69,8 @@ pub fn start(app: &AppHandle, open_log_viewer: fn(&AppHandle)) -> tauri::Result<
     let overlays = adapter::overlay_window::open_overlays(app, &monitors)?;
     controller::tray::install(app, state.clone(), open_log_viewer)?;
 
-    let mut runner = Runner::new(state, create_window_source(), sink, overlays, WorldConfig::default(), &habitat_config);
+    let ports = RunnerPorts { windows: create_window_source(), dock: create_dock_source(), sink };
+    let mut runner = Runner::new(state, ports, overlays, WorldConfig::default(), &habitat_config);
     let ticker = ticker::spawn("habitat-loop", habitat_config.tick_interval, habitat_config.max_step, move |dt| runner.on_tick(dt))?;
     app.manage(HabitatLoop(ticker));
     log::info!("서식지를 시작했다. 오버레이 {}개", monitors.len());

@@ -34,6 +34,7 @@ pub enum PatternView {
 pub enum SurfaceKind {
     Window,
     Ground,
+    Dock,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

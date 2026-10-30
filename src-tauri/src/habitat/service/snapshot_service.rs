@@ -73,6 +73,7 @@ fn surface_views(surface: &Surface, origin: &Rect) -> Vec<SurfaceView> {
     {
         SurfaceKey::Window(_) => SurfaceKind::Window,
         SurfaceKey::Ground(_) => SurfaceKind::Ground,
+        SurfaceKey::Dock => SurfaceKind::Dock,
     };
     let screen = origin.horizontal_span();
     surface
