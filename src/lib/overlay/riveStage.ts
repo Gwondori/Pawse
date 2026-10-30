@@ -17,6 +17,7 @@ import { rgbParts } from "./color";
 import { footBox, scaleAboutX } from "./layout";
 import type { RabbitFrame } from "./motion";
 import { ARTBOARD_NAME, hasRiveSignature, PROP_BABY, PROP_FUR_COLOR, PROP_LAND, PROP_PATTERN, PROP_POSE, RIVE_ASSET_URL, STATE_MACHINE_NAME } from "./riveContract";
+import type { ActorStage } from "./stage";
 import type { RabbitView } from "../../types/overlay";
 
 const OPAQUE_ALPHA = 255;
@@ -54,7 +55,7 @@ function describeMissingParts(file: RiveFile): string | null {
 }
 
 // 하나의 캔버스에 여러 토끼 artboard 인스턴스를 그린다.
-export class RiveStage {
+export class RiveStage implements ActorStage {
     private readonly actors = new Map<number, RabbitActor>();
 
     constructor(private readonly rive: RiveCanvas, private readonly file: RiveFile, private readonly renderer: WrappedRenderer) {}

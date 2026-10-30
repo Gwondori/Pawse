@@ -1,0 +1,17 @@
+{
+    "cellWidth": 256,
+    "cellHeight": 256,
+    "anchorX": 128,
+    "anchorY": 196,
+    "bodyWidth": 200,
+    "sheets": {
+        "idle": { "url": "idle.png", "columns": 5, "rows": 5 },
+        "run": { "url": "run.png", "columns": 5, "rows": 5 }
+    },
+    "poses": {
+        "idle": { "sheet": "idle", "frames": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24], "fps": 8 },
+        "walk": { "sheet": "run", "frames": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], "stepRatio": 0.2 },
+        "fall": { "sheet": "run", "frames": [2] },
+        "held": { "sheet": "run", "frames": [0] }
+    }
+}
