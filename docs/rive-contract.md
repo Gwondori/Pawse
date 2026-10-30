@@ -14,7 +14,7 @@
 - 토끼는 오른쪽을 바라보게 그린다. 왼쪽은 코드가 좌우 반전으로 처리하며, 방향을 바꿀 때 0.16초 동안 뒤집히는 연출을 넣는다.
 - artboard 아랫변이 바닥선, 가로 중앙이 발 중앙이다. 발이 아랫변에 정확히 닿게 배치한다.
 - 귀와 꼬리를 포함한 전체가 artboard 안에 들어가야 한다.
-- 화면 크기는 artboard 가로폭 기준이다. 어른 40pt, 새끼 24pt (`SimConfig::adult_size`, `SimConfig::baby_size`).
+- 화면 크기는 artboard 가로폭 기준이다. 어른 80pt, 새끼 48pt (`SimConfig::adult_size`, `SimConfig::baby_size`).
 - 발밑 그림자(contact shadow)는 artboard에 포함한다. `fall` 동안은 숨기거나 옅게 한다.
 
 ## State machine `Behavior`

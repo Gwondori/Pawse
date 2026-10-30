@@ -34,6 +34,7 @@ pub struct SimConfig {
     /// 가장자리에서 뛰어내리거나 태어날 때 위로 튀어 오르는 속도.
     pub hop_speed: f64,
     /// 화면에 그리는 몸 가로폭(point).
+    /// 그림이 흐려지지 않으려면 에셋의 몸 가로폭(px)이 이 값 x 화면 배율(레티나 2) 이상이어야 한다.
     pub adult_size: f64,
     pub baby_size: f64,
     /// 새끼가 어른이 되기까지 걸리는 시간.
@@ -62,8 +63,8 @@ impl Default for SimConfig {
             walk_stride_ratio: 0.8,
             walk_cycle_seconds: 0.5,
             hop_speed: 260.0,
-            adult_size: 40.0,
-            baby_size: 24.0,
+            adult_size: 80.0,
+            baby_size: 48.0,
             grow_seconds: 180.0,
             idle_time: SecondsRange { min: 1.5, max: 5.0 },
             walk_time: SecondsRange { min: 2.0, max: 6.0 },
