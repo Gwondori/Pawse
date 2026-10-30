@@ -2,9 +2,9 @@
 
 use rand::Rng;
 
-use crate::rabbit::model::coat::{Coat, CoatPattern, FurColor};
-use crate::rabbit::model::config::SimConfig;
-use crate::rabbit::model::rabbit::{Behavior, Facing, Footing, LifeStage, Rabbit};
+use crate::pet::model::coat::{Coat, CoatPattern, FurColor};
+use crate::pet::model::config::SimConfig;
+use crate::pet::model::pet::{Behavior, Facing, Footing, LifeStage, Pet};
 use crate::utils::geometry::Rect;
 use crate::world::model::dto::MonitorArea;
 
@@ -18,9 +18,9 @@ pub fn body_size(stage: LifeStage, config: &SimConfig) -> f64 {
 }
 
 /// 화면에서 몸이 차지하는 영역(전역 point)을 반환한다. 발 위치가 아랫변 중앙이다.
-pub fn body_rect(rabbit: &Rabbit, config: &SimConfig) -> Rect {
-    let size = body_size(rabbit.stage, config);
-    Rect::new(rabbit.x - size / 2.0, rabbit.y - size, size, size)
+pub fn body_rect(pet: &Pet, config: &SimConfig) -> Rect {
+    let size = body_size(pet.stage, config);
+    Rect::new(pet.x - size / 2.0, pet.y - size, size, size)
 }
 
 /// 걷는 속도(point/s). 보폭이 몸 크기에 비례하므로 새끼는 더 느리게 걷고, 발이 바닥에서 미끄러지지 않는다.
@@ -36,23 +36,23 @@ pub fn walk_speed(stage: LifeStage, config: &SimConfig) -> f64 {
 }
 
 /// 나이를 dt만큼 늘리고, 충분히 자란 새끼는 어른으로 바꾼다.
-pub fn age_up(rabbit: &mut Rabbit, config: &SimConfig, dt: f64) {
-    rabbit.age += dt;
-    if rabbit.stage == LifeStage::Baby && rabbit.age >= config.grow_seconds
+pub fn age_up(pet: &mut Pet, config: &SimConfig, dt: f64) {
+    pet.age += dt;
+    if pet.stage == LifeStage::Baby && pet.age >= config.grow_seconds
     {
-        rabbit.stage = LifeStage::Adult;
+        pet.stage = LifeStage::Adult;
     }
 }
 
-/// 임의의 모니터 작업 영역 위쪽에서 떨어지는 어른 토끼를 만든다.
-pub fn spawn_founder(id: u64, monitors: &[MonitorArea], rng: &mut impl Rng) -> Option<Rabbit> {
+/// 임의의 모니터 작업 영역 위쪽에서 떨어지는 어른 펫을 만든다.
+pub fn spawn_founder(id: u64, monitors: &[MonitorArea], rng: &mut impl Rng) -> Option<Pet> {
     if monitors.is_empty()
     {
         return None;
     }
     let monitor = &monitors[rng.gen_range(0..monitors.len())];
     let span = monitor.work.horizontal_span();
-    Some(Rabbit {
+    Some(Pet {
         id,
         coat: random_coat(rng),
         stage: LifeStage::Adult,
@@ -67,8 +67,8 @@ pub fn spawn_founder(id: u64, monitors: &[MonitorArea], rng: &mut impl Rng) -> O
 }
 
 /// 두 부모에게서 새끼를 만든다. 새끼는 첫째 부모 위치에서 위로 튀어 오르며 태어난다.
-pub fn breed(id: u64, first: &Rabbit, second: &Rabbit, config: &SimConfig, rng: &mut impl Rng) -> Rabbit {
-    Rabbit {
+pub fn breed(id: u64, first: &Pet, second: &Pet, config: &SimConfig, rng: &mut impl Rng) -> Pet {
+    Pet {
         id,
         coat: inherit_coat(&first.coat, &second.coat, config.coat_mutation_chance, rng),
         stage: LifeStage::Baby,
@@ -128,8 +128,8 @@ mod tests {
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 
-    fn parent(coat: Coat) -> Rabbit {
-        Rabbit {
+    fn parent(coat: Coat) -> Pet {
+        Pet {
             id: 1,
             coat,
             stage: LifeStage::Adult,

@@ -9,11 +9,11 @@ import type { OverlaySnapshot, SurfaceView } from "../types/overlay";
 // 한 프레임에 진행할 수 있는 최대 시간(초). 오래 멈췄다가 돌아와도 애니메이션이 건너뛰지 않게 한다.
 const MAX_FRAME_SECONDS = 0.1;
 const MS_PER_SECOND = 1000;
-// 토끼를 잡고 있는 동안 오버레이에 붙이는 클래스. 커서를 grabbing 모양으로 바꾼다.
+// 펫을 잡고 있는 동안 오버레이에 붙이는 클래스. 커서를 grabbing 모양으로 바꾼다.
 const GRABBING_CLASS = "is-grabbing";
 
 // 모니터 하나를 덮는 투명 오버레이.
-// Rust 스냅샷을 받아 보간하고, 스프라이트 캔버스에 토끼를, 2D 캔버스에 발판(디버그)과 대체 그래픽을 그린다.
+// Rust 스냅샷을 받아 보간하고, 스프라이트 캔버스에 펫을, 2D 캔버스에 발판(디버그)과 대체 그래픽을 그린다.
 function Overlay() {
     const stageRef = useRef<HTMLDivElement>(null);
     const spriteCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -45,7 +45,7 @@ function Overlay() {
             stage?.draw(frames, ratio, elapsed);
             drawLayer(layer, surfaces, stage ? [] : frames, ratio, time);
 
-            // 스프라이트 토끼는 가만히 있어도 숨쉬기 같은 동작이 있어 계속 그린다. 대체 그래픽은 움직일 때만 그린다.
+            // 스프라이트 펫은 가만히 있어도 숨쉬기 같은 동작이 있어 계속 그린다. 대체 그래픽은 움직일 때만 그린다.
             const keepDrawing = stage
                 ? stage.hasActors()
                 : !tracker.isSettled(time) || frames.some((frame) => frame.view.pose === "walk");
@@ -72,9 +72,9 @@ function Overlay() {
 
         const channel = new Channel<OverlaySnapshot>();
         channel.onmessage = (snapshot) => {
-            tracker.update(snapshot.rabbits, performance.now());
+            tracker.update(snapshot.pets, performance.now());
             surfaces = snapshot.surfaces;
-            stageElement.classList.toggle(GRABBING_CLASS, snapshot.rabbits.some((rabbit) => rabbit.pose === "held"));
+            stageElement.classList.toggle(GRABBING_CLASS, snapshot.pets.some((pet) => pet.pose === "held"));
             scheduleFrame();
         };
 

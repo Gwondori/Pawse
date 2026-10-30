@@ -41,7 +41,7 @@ pub enum SurfaceKind {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct RabbitView {
+pub struct PetView {
     pub id: u64,
     /// 발 중앙 x.
     pub x: f64,
@@ -70,7 +70,7 @@ pub struct SurfaceView {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OverlaySnapshot {
-    pub rabbits: Vec<RabbitView>,
+    pub pets: Vec<PetView>,
     /// 발판 표시가 꺼져 있으면 비어 있다.
     pub surfaces: Vec<SurfaceView>,
 }

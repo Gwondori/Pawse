@@ -1,4 +1,4 @@
-//! 토끼 무리 전체의 상태와 진행을 관리한다.
+//! 펫 무리 전체의 상태와 진행을 관리한다.
 
 use std::fmt;
 
@@ -6,14 +6,14 @@ use rand::rngs::StdRng;
 use rand::seq::index::sample;
 use rand::SeedableRng;
 
-use crate::rabbit::model::config::SimConfig;
-use crate::rabbit::model::rabbit::{Behavior, Footing, LifeStage, Rabbit};
-use crate::rabbit::service::{lifecycle_service, physics_service};
+use crate::pet::model::config::SimConfig;
+use crate::pet::model::pet::{Behavior, Footing, LifeStage, Pet};
+use crate::pet::service::{lifecycle_service, physics_service};
 use crate::world::model::dto::{MonitorArea, Surface};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BreedError {
-    /// 번식에 필요한 어른 토끼가 두 마리 미만이다.
+    /// 번식에 필요한 어른 펫이 두 마리 미만이다.
     NotEnoughAdults,
 }
 
@@ -30,14 +30,14 @@ pub struct Colony {
     config: SimConfig,
     monitors: Vec<MonitorArea>,
     surfaces: Vec<Surface>,
-    rabbits: Vec<Rabbit>,
+    pets: Vec<Pet>,
     next_id: u64,
     rng: StdRng,
 }
 
 impl Colony {
     pub fn new(config: SimConfig, monitors: Vec<MonitorArea>, seed: u64) -> Self {
-        Self { config, monitors, surfaces: Vec::new(), rabbits: Vec::new(), next_id: 1, rng: StdRng::seed_from_u64(seed) }
+        Self { config, monitors, surfaces: Vec::new(), pets: Vec::new(), next_id: 1, rng: StdRng::seed_from_u64(seed) }
     }
 
     pub fn config(&self) -> &SimConfig {
@@ -52,13 +52,13 @@ impl Colony {
         &self.surfaces
     }
 
-    pub fn rabbits(&self) -> &[Rabbit] {
-        &self.rabbits
+    pub fn pets(&self) -> &[Pet] {
+        &self.pets
     }
 
     /// 무리가 비어 있으면 처음 개체들을 데려온다.
     pub fn populate_if_empty(&mut self) {
-        if !self.rabbits.is_empty()
+        if !self.pets.is_empty()
         {
             return;
         }
@@ -68,11 +68,11 @@ impl Colony {
         }
     }
 
-    /// 털옷이 무작위인 어른 토끼를 새로 데려온다. 임의 모니터 위쪽에서 떨어진다. 데려온 토끼의 ID를 반환한다.
+    /// 털옷이 무작위인 어른 펫을 새로 데려온다. 임의 모니터 위쪽에서 떨어진다. 데려온 펫의 ID를 반환한다.
     pub fn adopt(&mut self) -> Option<u64> {
         let id = self.take_id();
-        let rabbit = lifecycle_service::spawn_founder(id, &self.monitors, &mut self.rng)?;
-        self.rabbits.push(rabbit);
+        let pet = lifecycle_service::spawn_founder(id, &self.monitors, &mut self.rng)?;
+        self.pets.push(pet);
         Some(id)
     }
 
@@ -83,70 +83,70 @@ impl Colony {
 
     /// 모든 개체를 dt초만큼 진행한다.
     pub fn tick(&mut self, dt: f64) {
-        let Colony { config, monitors, surfaces, rabbits, rng, .. } = self;
-        for rabbit in rabbits.iter_mut()
+        let Colony { config, monitors, surfaces, pets, rng, .. } = self;
+        for pet in pets.iter_mut()
         {
-            lifecycle_service::age_up(rabbit, config, dt);
-            physics_service::step(rabbit, surfaces, monitors, config, dt, rng);
+            lifecycle_service::age_up(pet, config, dt);
+            physics_service::step(pet, surfaces, monitors, config, dt, rng);
         }
     }
 
     /// 임의의 어른 두 마리를 골라 새끼를 낳게 한다. 새끼의 ID를 반환한다.
     pub fn breed(&mut self) -> Result<u64, BreedError> {
-        let adults: Vec<usize> = self.rabbits.iter().enumerate().filter(|(_, rabbit)| rabbit.stage == LifeStage::Adult).map(|(index, _)| index).collect();
+        let adults: Vec<usize> = self.pets.iter().enumerate().filter(|(_, pet)| pet.stage == LifeStage::Adult).map(|(index, _)| index).collect();
         if adults.len() < 2
         {
             return Err(BreedError::NotEnoughAdults);
         }
         let picked = sample(&mut self.rng, adults.len(), 2);
-        let first = self.rabbits[adults[picked.index(0)]].clone();
-        let second = self.rabbits[adults[picked.index(1)]].clone();
+        let first = self.pets[adults[picked.index(0)]].clone();
+        let second = self.pets[adults[picked.index(1)]].clone();
         let id = self.take_id();
         let baby = lifecycle_service::breed(id, &first, &second, &self.config, &mut self.rng);
-        self.rabbits.push(baby);
+        self.pets.push(baby);
         Ok(id)
     }
 
-    /// (x, y)를 덮고 있는 토끼 중 맨 위에 그려지는 개체의 ID를 반환한다. 목록의 뒤쪽 개체가 위에 그려진다.
-    pub fn rabbit_at(&self, x: f64, y: f64) -> Option<u64> {
-        self.rabbits.iter().rev().find(|rabbit| lifecycle_service::body_rect(rabbit, &self.config).contains(x, y)).map(|rabbit| rabbit.id)
+    /// (x, y)를 덮고 있는 펫 중 맨 위에 그려지는 개체의 ID를 반환한다. 목록의 뒤쪽 개체가 위에 그려진다.
+    pub fn pet_at(&self, x: f64, y: f64) -> Option<u64> {
+        self.pets.iter().rev().find(|pet| lifecycle_service::body_rect(pet, &self.config).contains(x, y)).map(|pet| pet.id)
     }
 
-    /// 잡혀 있는 토끼가 있는지 확인한다.
+    /// 잡혀 있는 펫이 있는지 확인한다.
     pub fn is_holding(&self) -> bool {
-        self.rabbits.iter().any(Rabbit::is_held)
+        self.pets.iter().any(Pet::is_held)
     }
 
-    /// (x, y)에 있는 토끼를 잡는다. 잡힌 토끼는 맨 위에 그려지도록 목록 끝으로 옮긴다. 잡은 토끼의 ID를 반환한다.
+    /// (x, y)에 있는 펫을 잡는다. 잡힌 펫은 맨 위에 그려지도록 목록 끝으로 옮긴다. 잡은 펫의 ID를 반환한다.
     pub fn grab_at(&mut self, x: f64, y: f64) -> Option<u64> {
-        let id = self.rabbit_at(x, y)?;
-        let index = self.rabbits.iter().position(|rabbit| rabbit.id == id)?;
-        let mut rabbit = self.rabbits.remove(index);
-        rabbit.footing = Footing::Held { dx: rabbit.x - x, dy: rabbit.y - y };
-        rabbit.behavior = Behavior::Idle;
-        self.rabbits.push(rabbit);
+        let id = self.pet_at(x, y)?;
+        let index = self.pets.iter().position(|pet| pet.id == id)?;
+        let mut pet = self.pets.remove(index);
+        pet.footing = Footing::Held { dx: pet.x - x, dy: pet.y - y };
+        pet.behavior = Behavior::Idle;
+        self.pets.push(pet);
         Some(id)
     }
 
-    /// 잡혀 있는 토끼를 커서 위치 (x, y)로 옮긴다. 잡은 지점과 발 사이의 거리는 유지한다.
+    /// 잡혀 있는 펫을 커서 위치 (x, y)로 옮긴다. 잡은 지점과 발 사이의 거리는 유지한다.
     pub fn move_held(&mut self, x: f64, y: f64) {
-        for rabbit in self.rabbits.iter_mut()
+        for pet in self.pets.iter_mut()
         {
-            if let Footing::Held { dx, dy } = rabbit.footing
+            if let Footing::Held { dx, dy } = pet.footing
             {
-                rabbit.x = x + dx;
-                rabbit.y = y + dy;
+                pet.x = x + dx;
+                pet.y = y + dy;
             }
         }
     }
 
-    /// 잡혀 있는 토끼를 놓는다. 놓인 자리에서 수직으로 떨어진다. 놓은 토끼의 ID 목록을 반환한다.
+    /// 잡혀 있는 펫을 놓는다. 놓인 자리에서 수직으로 떨어진다. 놓은 펫의 ID 목록을 반환한다.
     pub fn release_held(&mut self) -> Vec<u64> {
         let mut released = Vec::new();
-        for rabbit in self.rabbits.iter_mut().filter(|rabbit| rabbit.is_held())
+        for pet in self.pets.iter_mut().filter(|pet| pet.is_held())
         {
-            rabbit.footing = Footing::Airborne { vx: 0.0, vy: 0.0 };
-            released.push(rabbit.id);
+            pet.footing = Footing::Airborne { vx: 0.0, vy: 0.0 };
+            released.push(pet.id);
         }
         released
     }
@@ -180,21 +180,21 @@ mod tests {
     fn founders_fall_to_the_ground() {
         let mut colony = colony(2);
         colony.populate_if_empty();
-        assert_eq!(colony.rabbits().len(), 2);
+        assert_eq!(colony.pets().len(), 2);
         // 작업 영역 위에서 바닥까지 약 0.9초가 걸리고, 착지 후에는 최소 대기 시간 동안 멈춰 있다.
         for _ in 0..66
         {
             colony.tick(1.0 / 60.0);
         }
-        assert!(colony.rabbits().iter().all(|rabbit| !rabbit.is_airborne() && rabbit.y == 725.0));
+        assert!(colony.pets().iter().all(|pet| !pet.is_airborne() && pet.y == 725.0));
     }
 
     #[test]
-    fn populate_does_nothing_when_rabbits_exist() {
+    fn populate_does_nothing_when_pets_exist() {
         let mut colony = colony(1);
         colony.populate_if_empty();
         colony.populate_if_empty();
-        assert_eq!(colony.rabbits().len(), 1);
+        assert_eq!(colony.pets().len(), 1);
     }
 
     #[test]
@@ -203,18 +203,18 @@ mod tests {
         assert_eq!(colony.breed(), Err(BreedError::NotEnoughAdults));
         colony.populate_if_empty();
         let id = colony.breed().unwrap();
-        let baby = colony.rabbits().iter().find(|rabbit| rabbit.id == id).unwrap();
+        let baby = colony.pets().iter().find(|pet| pet.id == id).unwrap();
         assert_eq!(baby.stage, LifeStage::Baby);
-        assert_eq!(colony.rabbits().len(), 3);
+        assert_eq!(colony.pets().len(), 3);
     }
 
     #[test]
-    fn adopting_a_second_rabbit_makes_breeding_possible() {
+    fn adopting_a_second_pet_makes_breeding_possible() {
         let mut colony = colony(1);
         colony.populate_if_empty();
         assert_eq!(colony.breed(), Err(BreedError::NotEnoughAdults));
         let id = colony.adopt().unwrap();
-        let adopted = rabbit(&colony, id);
+        let adopted = pet(&colony, id);
         assert_eq!(adopted.stage, LifeStage::Adult);
         assert!(adopted.is_airborne());
         assert!(colony.breed().is_ok());
@@ -224,7 +224,7 @@ mod tests {
     fn adopting_without_monitors_does_nothing() {
         let mut colony = Colony::new(SimConfig::default(), Vec::new(), 42);
         assert_eq!(colony.adopt(), None);
-        assert!(colony.rabbits().is_empty());
+        assert!(colony.pets().is_empty());
     }
 
     fn landed_colony() -> Colony {
@@ -237,31 +237,31 @@ mod tests {
         colony
     }
 
-    fn rabbit(colony: &Colony, id: u64) -> Rabbit {
-        colony.rabbits().iter().find(|rabbit| rabbit.id == id).unwrap().clone()
+    fn pet(colony: &Colony, id: u64) -> Pet {
+        colony.pets().iter().find(|pet| pet.id == id).unwrap().clone()
     }
 
     #[test]
-    fn grabbed_rabbit_follows_pointer_and_drops_straight_down() {
+    fn grabbed_pet_follows_pointer_and_drops_straight_down() {
         let mut colony = landed_colony();
-        let (grab_x, grab_y) = (colony.rabbits()[0].x, colony.rabbits()[0].y - 10.0);
+        let (grab_x, grab_y) = (colony.pets()[0].x, colony.pets()[0].y - 10.0);
         let id = colony.grab_at(grab_x, grab_y).unwrap();
-        let before = rabbit(&colony, id);
+        let before = pet(&colony, id);
         assert!(before.is_held());
-        assert_eq!(colony.rabbits().last().unwrap().id, id);
+        assert_eq!(colony.pets().last().unwrap().id, id);
 
         colony.move_held(grab_x + 200.0, grab_y - 300.0);
         colony.tick(1.0 / 60.0);
-        let held = rabbit(&colony, id);
+        let held = pet(&colony, id);
         assert_eq!((held.x, held.y), (before.x + 200.0, before.y - 300.0));
 
         assert_eq!(colony.release_held(), vec![id]);
-        assert_eq!(rabbit(&colony, id).footing, Footing::Airborne { vx: 0.0, vy: 0.0 });
+        assert_eq!(pet(&colony, id).footing, Footing::Airborne { vx: 0.0, vy: 0.0 });
         for _ in 0..60
         {
             colony.tick(1.0 / 60.0);
         }
-        let dropped = rabbit(&colony, id);
+        let dropped = pet(&colony, id);
         assert_eq!((dropped.x, dropped.y), (held.x, 725.0));
         assert!(!dropped.is_airborne());
     }

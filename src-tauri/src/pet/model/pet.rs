@@ -1,6 +1,6 @@
-//! 토끼 개체 모델.
+//! 펫 개체 모델.
 
-use crate::rabbit::model::coat::Coat;
+use crate::pet::model::coat::Coat;
 use crate::world::model::dto::SurfaceKey;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,7 +40,7 @@ impl Facing {
     }
 }
 
-/// 토끼의 지지 상태.
+/// 펫의 지지 상태.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Footing {
     /// 발판 위에 서 있다. 발판이 움직여도 x는 그대로 두고 높이만 발판을 따라간다.
@@ -51,9 +51,9 @@ pub enum Footing {
     Held { dx: f64, dy: f64 },
 }
 
-/// 토끼 개체. 위치(x, y)는 발 중앙의 전역 point 좌표이다.
+/// 펫 개체. 위치(x, y)는 발 중앙의 전역 point 좌표이다.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Rabbit {
+pub struct Pet {
     pub id: u64,
     pub coat: Coat,
     pub stage: LifeStage,
@@ -68,7 +68,7 @@ pub struct Rabbit {
     pub footing: Footing,
 }
 
-impl Rabbit {
+impl Pet {
     pub fn is_airborne(&self) -> bool {
         matches!(self.footing, Footing::Airborne { .. })
     }

@@ -10,7 +10,7 @@ use crate::habitat::model::dto::OverlaySnapshot;
 
 struct Subscriber {
     channel: Channel<OverlaySnapshot>,
-    /// 마지막으로 보낸 스냅샷. 토끼가 모두 가만히 있을 때 같은 내용을 반복해서 보내지 않기 위해 둔다.
+    /// 마지막으로 보낸 스냅샷. 펫이 모두 가만히 있을 때 같은 내용을 반복해서 보내지 않기 위해 둔다.
     last_sent: Option<OverlaySnapshot>,
 }
 

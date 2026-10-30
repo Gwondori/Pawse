@@ -51,7 +51,7 @@ pub struct SimConfig {
     pub coat_mutation_chance: f64,
     /// 가장 낮은 화면 아래로 이만큼 더 떨어지면 길을 잃은 것으로 보고 다시 떨어뜨린다.
     pub rescue_margin: f64,
-    /// 처음 실행할 때 데려오는 토끼 수.
+    /// 처음 실행할 때 데려오는 펫 수.
     pub initial_population: usize,
 }
 

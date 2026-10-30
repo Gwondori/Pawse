@@ -11,7 +11,7 @@ html.overlay-mode #root {
     color-scheme: normal;
 }
 
-/* 오버레이는 커서가 토끼 위에 있을 때만 마우스 입력을 받으므로, 입력을 받는 동안은 항상 잡기 커서를 보인다. */
+/* 오버레이는 커서가 펫 위에 있을 때만 마우스 입력을 받으므로, 입력을 받는 동안은 항상 잡기 커서를 보인다. */
 .overlay-stage {
     position: relative;
     width: 100%;

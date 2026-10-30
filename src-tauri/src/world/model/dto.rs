@@ -25,7 +25,7 @@ pub enum SurfaceKey {
     Dock,
 }
 
-/// 토끼가 설 수 있는 수평 발판.
+/// 펫이 설 수 있는 수평 발판.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Surface {
     pub key: SurfaceKey,

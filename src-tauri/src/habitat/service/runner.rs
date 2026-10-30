@@ -84,7 +84,7 @@ impl Runner {
                 .overlays
                 .iter()
                 .map(|overlay| {
-                    let snapshot = snapshot_service::build(colony.rabbits(), colony.surfaces(), &overlay.monitor, colony.config(), show_surfaces);
+                    let snapshot = snapshot_service::build(colony.pets(), colony.surfaces(), &overlay.monitor, colony.config(), show_surfaces);
                     (overlay.label.clone(), snapshot)
                 })
                 .collect();

@@ -1,4 +1,4 @@
-//! 서식지 도메인. 발판/토끼 도메인을 묶어 루프를 돌리고, 모니터별 오버레이 창과 트레이를 관리한다.
+//! 서식지 도메인. 발판/펫 도메인을 묶어 루프를 돌리고, 모니터별 오버레이 창과 트레이를 관리한다.
 
 pub mod adapter;
 pub mod controller;
@@ -12,8 +12,8 @@ use rand::Rng;
 use tauri::{AppHandle, Manager};
 
 use crate::core::ticker::{self, Ticker};
-use crate::rabbit::model::config::SimConfig;
-use crate::rabbit::service::colony_service::Colony;
+use crate::pet::model::config::SimConfig;
+use crate::pet::service::colony_service::Colony;
 use crate::world::adapter::{create_dock_source, create_window_source, monitor_source};
 use crate::world::model::config::WorldConfig;
 use adapter::channel_sink::ChannelSink;

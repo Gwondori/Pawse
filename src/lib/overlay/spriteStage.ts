@@ -1,4 +1,4 @@
-import type { RabbitFrame } from "./motion";
+import type { PetFrame } from "./motion";
 import { cellOrigin, frameAt, parseManifest, SPRITE_BASE_URL, SPRITE_MANIFEST_URL, type SpriteManifest } from "./spriteManifest";
 
 const JSON_CONTENT_TYPE = "application/json";
@@ -56,7 +56,7 @@ export class SpriteStage {
         return this.actors.size > 0;
     }
 
-    draw(frames: RabbitFrame[], ratio: number, elapsedSeconds: number): void {
+    draw(frames: PetFrame[], ratio: number, elapsedSeconds: number): void {
         this.clock += elapsedSeconds;
         this.sync(frames);
         this.clear();
@@ -79,7 +79,7 @@ export class SpriteStage {
     }
 
     // 이 모니터에 보이는 개체의 상태만 유지하고, 걷는 동안 이동한 거리를 누적한다.
-    private sync(frames: RabbitFrame[]): void {
+    private sync(frames: PetFrame[]): void {
         const visible = new Set<number>();
         for (const frame of frames) {
             visible.add(frame.view.id);
@@ -101,7 +101,7 @@ export class SpriteStage {
     }
 
     // 칸 안의 발 위치(anchor)를 개체의 발 위치에 맞추고, 방향 전환 정도(scaleX)만큼 좌우를 뒤집어 그린다.
-    private drawActor(frame: RabbitFrame, ratio: number): void {
+    private drawActor(frame: PetFrame, ratio: number): void {
         const { manifest } = this;
         const animation = manifest.poses[frame.view.pose];
         const image = this.images.get(animation.sheet);

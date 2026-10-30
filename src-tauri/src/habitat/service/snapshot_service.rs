@@ -1,17 +1,17 @@
 //! 모니터 하나에 해당하는 스냅샷을 만든다.
 
-use crate::habitat::model::dto::{OverlaySnapshot, PatternView, Pose, RabbitView, SurfaceKind, SurfaceView};
-use crate::rabbit::model::coat::CoatPattern;
-use crate::rabbit::model::config::SimConfig;
-use crate::rabbit::model::rabbit::{Behavior, LifeStage, Rabbit};
-use crate::rabbit::service::lifecycle_service;
+use crate::habitat::model::dto::{OverlaySnapshot, PatternView, Pose, PetView, SurfaceKind, SurfaceView};
+use crate::pet::model::coat::CoatPattern;
+use crate::pet::model::config::SimConfig;
+use crate::pet::model::pet::{Behavior, LifeStage, Pet};
+use crate::pet::service::lifecycle_service;
 use crate::utils::geometry::{Rect, Span};
 use crate::world::model::dto::{MonitorArea, Surface, SurfaceKey};
 
-/// monitor 영역에 보이는 토끼(와 선택적으로 발판)를 모니터 기준 좌표로 변환한다.
-pub fn build(rabbits: &[Rabbit], surfaces: &[Surface], monitor: &MonitorArea, config: &SimConfig, show_surfaces: bool) -> OverlaySnapshot {
+/// monitor 영역에 보이는 펫(과 선택적으로 발판)을 모니터 기준 좌표로 변환한다.
+pub fn build(pets: &[Pet], surfaces: &[Surface], monitor: &MonitorArea, config: &SimConfig, show_surfaces: bool) -> OverlaySnapshot {
     let origin = &monitor.bounds;
-    let views = rabbits.iter().filter_map(|rabbit| rabbit_view(rabbit, origin, config)).collect();
+    let views = pets.iter().filter_map(|pet| pet_view(pet, origin, config)).collect();
     let lines = if show_surfaces
     {
         surfaces.iter().flat_map(|surface| surface_views(surface, origin)).collect()
@@ -20,24 +20,24 @@ pub fn build(rabbits: &[Rabbit], surfaces: &[Surface], monitor: &MonitorArea, co
     {
         Vec::new()
     };
-    OverlaySnapshot { rabbits: views, surfaces: lines }
+    OverlaySnapshot { pets: views, surfaces: lines }
 }
 
-fn rabbit_view(rabbit: &Rabbit, origin: &Rect, config: &SimConfig) -> Option<RabbitView> {
-    let body = lifecycle_service::body_rect(rabbit, config);
+fn pet_view(pet: &Pet, origin: &Rect, config: &SimConfig) -> Option<PetView> {
+    let body = lifecycle_service::body_rect(pet, config);
     if !body.intersects(origin)
     {
         return None;
     }
-    let pose = if rabbit.is_held()
+    let pose = if pet.is_held()
     {
         Pose::Held
     }
-    else if rabbit.is_airborne()
+    else if pet.is_airborne()
     {
         Pose::Fall
     }
-    else if rabbit.behavior == Behavior::Walk
+    else if pet.behavior == Behavior::Walk
     {
         Pose::Walk
     }
@@ -45,16 +45,16 @@ fn rabbit_view(rabbit: &Rabbit, origin: &Rect, config: &SimConfig) -> Option<Rab
     {
         Pose::Idle
     };
-    Some(RabbitView {
-        id: rabbit.id,
-        x: rabbit.x - origin.x,
-        y: rabbit.y - origin.y,
+    Some(PetView {
+        id: pet.id,
+        x: pet.x - origin.x,
+        y: pet.y - origin.y,
         size: body.width,
-        fur_color: rabbit.coat.color.rgb(),
-        pattern: pattern_view(rabbit.coat.pattern),
-        facing: rabbit.facing.sign(),
+        fur_color: pet.coat.color.rgb(),
+        pattern: pattern_view(pet.coat.pattern),
+        facing: pet.facing.sign(),
         pose,
-        baby: rabbit.stage == LifeStage::Baby,
+        baby: pet.stage == LifeStage::Baby,
     })
 }
 
@@ -90,15 +90,15 @@ fn surface_views(surface: &Surface, origin: &Rect) -> Vec<SurfaceView> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rabbit::model::coat::{Coat, CoatPattern, FurColor};
-    use crate::rabbit::model::rabbit::{Facing, Footing};
+    use crate::pet::model::coat::{Coat, CoatPattern, FurColor};
+    use crate::pet::model::pet::{Facing, Footing};
 
     fn second_monitor() -> MonitorArea {
         MonitorArea { index: 1, bounds: Rect::new(1000.0, 0.0, 800.0, 600.0), work: Rect::new(1000.0, 0.0, 800.0, 600.0) }
     }
 
-    fn rabbit_at(x: f64, y: f64) -> Rabbit {
-        Rabbit {
+    fn pet_at(x: f64, y: f64) -> Pet {
+        Pet {
             id: 1,
             coat: Coat { color: FurColor::Blue, pattern: CoatPattern::Dutch },
             stage: LifeStage::Adult,
@@ -113,25 +113,25 @@ mod tests {
     }
 
     #[test]
-    fn rabbit_is_converted_to_monitor_local_coordinates() {
-        let snapshot = build(&[rabbit_at(1100.0, 500.0)], &[], &second_monitor(), &SimConfig::default(), false);
-        assert_eq!(snapshot.rabbits.len(), 1);
-        assert_eq!((snapshot.rabbits[0].x, snapshot.rabbits[0].y), (100.0, 500.0));
-        assert_eq!(snapshot.rabbits[0].fur_color, FurColor::Blue.rgb());
-        assert_eq!(snapshot.rabbits[0].pattern, PatternView::Dutch);
+    fn pet_is_converted_to_monitor_local_coordinates() {
+        let snapshot = build(&[pet_at(1100.0, 500.0)], &[], &second_monitor(), &SimConfig::default(), false);
+        assert_eq!(snapshot.pets.len(), 1);
+        assert_eq!((snapshot.pets[0].x, snapshot.pets[0].y), (100.0, 500.0));
+        assert_eq!(snapshot.pets[0].fur_color, FurColor::Blue.rgb());
+        assert_eq!(snapshot.pets[0].pattern, PatternView::Dutch);
     }
 
     #[test]
-    fn rabbit_on_other_monitor_is_skipped() {
-        let snapshot = build(&[rabbit_at(300.0, 500.0)], &[], &second_monitor(), &SimConfig::default(), false);
-        assert!(snapshot.rabbits.is_empty());
+    fn pet_on_other_monitor_is_skipped() {
+        let snapshot = build(&[pet_at(300.0, 500.0)], &[], &second_monitor(), &SimConfig::default(), false);
+        assert!(snapshot.pets.is_empty());
     }
 
     #[test]
-    fn rabbit_crossing_monitor_border_is_drawn_on_both_sides() {
-        let rabbit = rabbit_at(1005.0, 500.0);
-        let snapshot = build(&[rabbit], &[], &second_monitor(), &SimConfig::default(), false);
-        assert_eq!(snapshot.rabbits.len(), 1);
+    fn pet_crossing_monitor_border_is_drawn_on_both_sides() {
+        let pet = pet_at(1005.0, 500.0);
+        let snapshot = build(&[pet], &[], &second_monitor(), &SimConfig::default(), false);
+        assert_eq!(snapshot.pets.len(), 1);
     }
 
     #[test]

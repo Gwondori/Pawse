@@ -1,11 +1,11 @@
-import type { RabbitPose } from "../../types/overlay";
+import type { PetPose } from "../../types/overlay";
 
 // docs/sprite-contract.md 에 정리한 스프라이트 에셋 계약.
 
 export const SPRITE_BASE_URL = "/sprites/";
 export const SPRITE_MANIFEST_URL = `${SPRITE_BASE_URL}sprite.json`;
 
-const POSES: RabbitPose[] = ["idle", "walk", "fall", "held"];
+const POSES: PetPose[] = ["idle", "walk", "fall", "held"];
 
 export interface SpriteSheetInfo {
     // SPRITE_BASE_URL 기준 경로.
@@ -30,10 +30,10 @@ export interface SpriteManifest {
     // 칸 안에서 발 중앙의 위치(px).
     anchorX: number;
     anchorY: number;
-    // RabbitView.size(몸 가로폭)에 대응하는 칸 안의 몸 가로폭(px).
+    // PetView.size(몸 가로폭)에 대응하는 칸 안의 몸 가로폭(px).
     bodyWidth: number;
     sheets: Record<string, SpriteSheetInfo>;
-    poses: Record<RabbitPose, SpriteAnimation>;
+    poses: Record<PetPose, SpriteAnimation>;
 }
 
 // JSON 값을 검사해 SpriteManifest로 바꾼다. 계약을 어기면 이유를 담아 예외를 던진다.
@@ -51,7 +51,7 @@ export function parseManifest(raw: unknown): SpriteManifest {
     }
 
     const posesRaw = record(root.poses, "poses");
-    const poses = {} as Record<RabbitPose, SpriteAnimation>;
+    const poses = {} as Record<PetPose, SpriteAnimation>;
     for (const pose of POSES) {
         poses[pose] = parseAnimation(posesRaw[pose], `poses.${pose}`, sheets);
     }

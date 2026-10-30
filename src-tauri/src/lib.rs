@@ -3,7 +3,7 @@ pub(crate) mod logger;
 mod core;
 #[cfg(desktop)]
 mod habitat;
-mod rabbit;
+mod pet;
 mod utils;
 mod world;
 

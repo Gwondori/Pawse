@@ -1,8 +1,8 @@
 import { cssColor } from "./color";
-import type { RabbitFrame } from "./motion";
-import type { RabbitPose, SurfaceKind, SurfaceView } from "../../types/overlay";
+import type { PetFrame } from "./motion";
+import type { PetPose, SurfaceKind, SurfaceView } from "../../types/overlay";
 
-// 2D 보조 레이어. 발판 디버그 선과, 스프라이트 에셋이 없을 때 쓰는 임시 네모 토끼를 그린다.
+// 2D 보조 레이어. 발판 디버그 선과, 스프라이트 에셋이 없을 때 쓰는 임시 네모 펫을 그린다.
 
 const OUTLINE_FACTOR = 0.45;
 const OUTLINE_WIDTH = 1.5;
@@ -20,7 +20,7 @@ const WALK_BOB_RATIO = 0.06;
 const WALK_BOB_PERIOD_MS = 250;
 
 // 자세별 세로 늘림 비율. 떨어질 때와 잡혀 매달릴 때 몸이 길어진다.
-const POSE_STRETCH: Record<RabbitPose, number> = {
+const POSE_STRETCH: Record<PetPose, number> = {
     idle: 1,
     walk: 1,
     fall: 1.15,
@@ -42,7 +42,7 @@ export interface BodyRect {
 }
 
 // 자세에 따른 몸 사각형을 계산한다. 발 위치(x, y)가 아랫변 중앙이다.
-export function rabbitBody(frame: RabbitFrame, now: number): BodyRect {
+export function petBody(frame: PetFrame, now: number): BodyRect {
     const { view } = frame;
     const stretch = POSE_STRETCH[view.pose];
     const height = view.size * stretch;
@@ -64,7 +64,7 @@ export function fitCanvas(canvas: HTMLCanvasElement, ratio: number): void {
     canvas.height = Math.round(canvas.clientHeight * ratio);
 }
 
-export function drawLayer(context: CanvasRenderingContext2D, surfaces: SurfaceView[], rabbits: RabbitFrame[], ratio: number, now: number): void {
+export function drawLayer(context: CanvasRenderingContext2D, surfaces: SurfaceView[], pets: PetFrame[], ratio: number, now: number): void {
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.clearRect(0, 0, context.canvas.width, context.canvas.height);
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -72,8 +72,8 @@ export function drawLayer(context: CanvasRenderingContext2D, surfaces: SurfaceVi
     for (const surface of surfaces) {
         drawSurface(context, surface);
     }
-    for (const rabbit of rabbits) {
-        drawRabbit(context, rabbit, now);
+    for (const pet of pets) {
+        drawPet(context, pet, now);
     }
 }
 
@@ -86,9 +86,9 @@ function drawSurface(context: CanvasRenderingContext2D, surface: SurfaceView): v
     context.stroke();
 }
 
-function drawRabbit(context: CanvasRenderingContext2D, frame: RabbitFrame, now: number): void {
+function drawPet(context: CanvasRenderingContext2D, frame: PetFrame, now: number): void {
     const { view } = frame;
-    const body = rabbitBody(frame, now);
+    const body = petBody(frame, now);
     const outline = cssColor(view.furColor, OUTLINE_FACTOR);
     const centerX = body.left + body.width / 2;
     const earWidth = body.width * EAR_WIDTH_RATIO;
@@ -128,7 +128,7 @@ function drawRabbit(context: CanvasRenderingContext2D, frame: RabbitFrame, now: 
 }
 
 // 무늬를 대략적으로 표시한다.
-function drawPattern(context: CanvasRenderingContext2D, frame: RabbitFrame, body: BodyRect): void {
+function drawPattern(context: CanvasRenderingContext2D, frame: PetFrame, body: BodyRect): void {
     context.fillStyle = PATCH_COLOR;
     if (frame.view.pattern === "dutch") {
         context.fillRect(body.left, body.top + body.height * (1 - DUTCH_BAND_RATIO), body.width, body.height * DUTCH_BAND_RATIO);

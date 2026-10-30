@@ -1,4 +1,4 @@
-import type { RabbitView } from "../../types/overlay";
+import type { PetView } from "../../types/overlay";
 
 // 스냅샷 사이를 보간하는 시간 범위(ms). 실제 수신 간격을 이 범위로 제한해 사용한다.
 const MOTION_MIN_MS = 8;
@@ -8,9 +8,9 @@ const SNAP_DISTANCE = 120;
 // 방향 전환에 걸리는 시간(ms).
 export const TURN_MS = 160;
 
-// 화면에 그릴 한 토끼의 상태.
-export interface RabbitFrame {
-    view: RabbitView;
+// 화면에 그릴 한 펫의 상태.
+export interface PetFrame {
+    view: PetView;
     x: number;
     y: number;
     // 1은 오른쪽, -1은 왼쪽. 방향 전환 중에는 그 사이 값이다.
@@ -18,7 +18,7 @@ export interface RabbitFrame {
 }
 
 interface Track {
-    view: RabbitView;
+    view: PetView;
     fromX: number;
     fromY: number;
     startedAt: number;
@@ -33,7 +33,7 @@ export class MotionTracker {
     private tracks = new Map<number, Track>();
     private lastUpdateAt: number | null = null;
 
-    update(views: RabbitView[], now: number): void {
+    update(views: PetView[], now: number): void {
         const interval = clamp(this.lastUpdateAt === null ? MOTION_MAX_MS : now - this.lastUpdateAt, MOTION_MIN_MS, MOTION_MAX_MS);
         this.lastUpdateAt = now;
 
@@ -45,7 +45,7 @@ export class MotionTracker {
         this.tracks = next;
     }
 
-    sample(now: number): RabbitFrame[] {
+    sample(now: number): PetFrame[] {
         return Array.from(this.tracks.values(), (track) => sampleTrack(track, now));
     }
 
@@ -60,7 +60,7 @@ export class MotionTracker {
     }
 }
 
-function appear(view: RabbitView, now: number): Track {
+function appear(view: PetView, now: number): Track {
     return {
         view,
         fromX: view.x,
@@ -72,7 +72,7 @@ function appear(view: RabbitView, now: number): Track {
     };
 }
 
-function retarget(previous: Track, view: RabbitView, now: number, interval: number): Track {
+function retarget(previous: Track, view: PetView, now: number, interval: number): Track {
     const current = sampleTrack(previous, now);
     const jumped = Math.hypot(view.x - current.x, view.y - current.y) > SNAP_DISTANCE;
     const turned = view.facing !== previous.view.facing;
@@ -87,7 +87,7 @@ function retarget(previous: Track, view: RabbitView, now: number, interval: numb
     };
 }
 
-function sampleTrack(track: Track, now: number): RabbitFrame {
+function sampleTrack(track: Track, now: number): PetFrame {
     const progress = track.duration > 0 ? clamp((now - track.startedAt) / track.duration, 0, 1) : 1;
     const turn = easeInOut(clamp((now - track.turnStartedAt) / TURN_MS, 0, 1));
     return {
