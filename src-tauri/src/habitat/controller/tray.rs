@@ -9,7 +9,7 @@ use tauri::AppHandle;
 
 use crate::habitat::HabitatState;
 
-const TRAY_ID: &str = "burrow-tray";
+const TRAY_ID: &str = "main-tray";
 /// 메뉴와 로그에 쓰는 동물 이름. 그림 에셋(public/sprites)을 다른 동물로 바꾸면 함께 바꾼다.
 const PET_NAME: &str = "강아지";
 const MENU_ADOPT: &str = "adopt";
@@ -28,7 +28,8 @@ pub fn install(app: &AppHandle, state: Arc<HabitatState>, open_log_viewer: fn(&A
     let quit = MenuItem::with_id(app, MENU_QUIT, "종료", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&adopt, &breed, &surfaces, &log_viewer, &separator, &quit])?;
 
-    let mut builder = TrayIconBuilder::with_id(TRAY_ID).tooltip("burrow").menu(&menu).show_menu_on_left_click(true);
+    // 툴팁은 tauri.conf.json의 productName을 쓴다. 프로젝트 이름을 바꿔도 따라간다.
+    let mut builder = TrayIconBuilder::with_id(TRAY_ID).tooltip(&app.package_info().name).menu(&menu).show_menu_on_left_click(true);
     if let Some(icon) = app.default_window_icon()
     {
         builder = builder.icon(icon.clone());

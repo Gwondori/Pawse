@@ -1,4 +1,4 @@
-# burrow
+# pawse
 
 ![A puppy walking along the top edge of a window](docs/Running.png)
 
@@ -29,7 +29,7 @@ npm install
 npm run tauri dev
 ```
 
-- **Accessibility permission** — macOS asks for it on first launch. burrow uses
+- **Accessibility permission** — macOS asks for it on first launch. pawse uses
   it only to read where the Dock is; without it, pets cannot stand on the Dock
   but everything else works.
 - **No Screen Recording permission** — window positions and sizes are read
