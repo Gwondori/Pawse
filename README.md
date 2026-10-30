@@ -1,10 +1,46 @@
-# Tauri + React + Typescript
+# burrow
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+![A puppy walking along the top edge of a window](docs/Running.png)
 
-## Recommended IDE Setup
+A desktop pet for macOS. Small animals live on your screen: they walk along the
+top edges of windows and the Dock, hop down to whatever is below, and can be
+picked up with the mouse.
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+## What it does
+
+- **Platforms** — the top edge of every window, the top of the Dock, and the
+  bottom of each screen. Parts of an edge hidden behind another window do not
+  count. Pets walk behind the Dock to get from one side to the other.
+- **Moving windows** — a pet keeps its place on the screen and only follows the
+  window's height. If the window slides out from under it, it falls.
+- **Mouse** — drag a pet to pick it up; let go and it drops straight down.
+- **Tray menu** — adopt another pet, breed two adults (the baby grows up in
+  three minutes), show the platforms as debug lines, open the log viewer, quit.
+  The app has no window and no Dock icon, only the menu bar icon.
+
+Pets are drawn from PNG sprite sheets in `public/sprites/`; the current sheets
+are a puppy. Swapping the animal means replacing those files, as described in
+[docs/sprite-contract.md](docs/sprite-contract.md).
+
+## Running it
+
+```sh
+npm install
+npm run tauri dev
+```
+
+- **Accessibility permission** — macOS asks for it on first launch. burrow uses
+  it only to read where the Dock is; without it, pets cannot stand on the Dock
+  but everything else works.
+- **No Screen Recording permission** — window positions and sizes are read
+  without it, and window titles are never read.
+- **macOS only for now** — on Windows and Linux there is no window or mouse
+  support yet, so pets only walk along the bottom of the screen.
+
+## Development
+
+- Tests: `npm test` (frontend) and `npm run test:rust` (simulation).
+- Recommended IDE: [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
 
 ## Before shipping (not just `dev`)
 
