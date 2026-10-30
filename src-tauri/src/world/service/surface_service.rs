@@ -23,7 +23,7 @@ pub fn build_surfaces(windows: &[WindowInfo], monitors: &[MonitorArea], config: 
         let spans: Vec<Span> = on_screen.into_iter().filter(|span| span.width() >= config.min_span_width).collect();
         if !spans.is_empty()
         {
-            surfaces.push(Surface { key: SurfaceKey::Window(window.id), anchor_x: window.frame.left(), y, spans });
+            surfaces.push(Surface { key: SurfaceKey::Window(window.id), y, spans });
         }
     }
     surfaces
@@ -33,7 +33,6 @@ pub fn build_surfaces(windows: &[WindowInfo], monitors: &[MonitorArea], config: 
 fn ground_surface(monitor: &MonitorArea) -> Surface {
     Surface {
         key: SurfaceKey::Ground(monitor.index),
-        anchor_x: 0.0,
         y: monitor.work.bottom(),
         spans: vec![monitor.work.horizontal_span()],
     }
@@ -88,7 +87,6 @@ mod tests {
         let surfaces = build_surfaces(&windows, &[monitor()], &WorldConfig::default());
         let back = find(&surfaces, SurfaceKey::Window(2)).unwrap();
         assert_eq!(back.spans, vec![Span::new(100.0, 300.0), Span::new(500.0, 700.0)]);
-        assert_eq!(back.anchor_x, 100.0);
     }
 
     #[test]

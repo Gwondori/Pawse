@@ -43,8 +43,8 @@ impl Facing {
 /// 토끼의 지지 상태.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Footing {
-    /// 발판 위에 서 있다. offset은 발판 기준점(anchor_x)으로부터의 거리이다.
-    Grounded { surface: SurfaceKey, offset: f64 },
+    /// 발판 위에 서 있다. 발판이 움직여도 x는 그대로 두고 높이만 발판을 따라간다.
+    Grounded { surface: SurfaceKey },
     /// 공중에 있다. 속도 단위는 point/s이다.
     Airborne { vx: f64, vy: f64 },
 }

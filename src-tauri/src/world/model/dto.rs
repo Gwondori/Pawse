@@ -28,8 +28,6 @@ pub enum SurfaceKey {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Surface {
     pub key: SurfaceKey,
-    /// 발판 위 토끼의 상대 위치 기준점(x). 창 발판은 창의 왼쪽 끝이므로 창이 움직이면 토끼도 따라 움직인다.
-    pub anchor_x: f64,
     pub y: f64,
     /// 실제로 보이는 구간 목록(전역 x).
     pub spans: Vec<Span>,

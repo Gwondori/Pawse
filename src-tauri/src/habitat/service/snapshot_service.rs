@@ -104,7 +104,7 @@ mod tests {
             facing: Facing::Right,
             behavior: Behavior::Idle,
             behavior_left: 1.0,
-            footing: Footing::Grounded { surface: SurfaceKey::Ground(1), offset: x },
+            footing: Footing::Grounded { surface: SurfaceKey::Ground(1) },
         }
     }
 
@@ -132,7 +132,7 @@ mod tests {
 
     #[test]
     fn surfaces_are_hidden_unless_requested() {
-        let surface = Surface { key: SurfaceKey::Window(3), anchor_x: 1200.0, y: 300.0, spans: vec![Span::new(1200.0, 1500.0)] };
+        let surface = Surface { key: SurfaceKey::Window(3), y: 300.0, spans: vec![Span::new(1200.0, 1500.0)] };
         let hidden = build(&[], std::slice::from_ref(&surface), &second_monitor(), &SimConfig::default(), false);
         assert!(hidden.surfaces.is_empty());
         let shown = build(&[], &[surface], &second_monitor(), &SimConfig::default(), true);

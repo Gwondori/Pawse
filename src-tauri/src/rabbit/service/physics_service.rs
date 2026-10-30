@@ -11,13 +11,13 @@ use crate::world::model::dto::{MonitorArea, Surface, SurfaceKey};
 pub fn step(rabbit: &mut Rabbit, surfaces: &[Surface], monitors: &[MonitorArea], config: &SimConfig, dt: f64, rng: &mut impl Rng) {
     match rabbit.footing
     {
-        Footing::Grounded { surface, offset } => step_grounded(rabbit, surface, offset, surfaces, config, dt, rng),
+        Footing::Grounded { surface } => step_grounded(rabbit, surface, surfaces, config, dt, rng),
         Footing::Airborne { vx, vy } => step_airborne(rabbit, vx, vy, surfaces, monitors, config, dt, rng),
     }
 }
 
-fn step_grounded(rabbit: &mut Rabbit, key: SurfaceKey, offset: f64, surfaces: &[Surface], config: &SimConfig, dt: f64, rng: &mut impl Rng) {
-    // 발판이 사라졌거나(창 닫힘, 다른 Space) 서 있던 자리가 가려졌으면 떨어진다.
+fn step_grounded(rabbit: &mut Rabbit, key: SurfaceKey, surfaces: &[Surface], config: &SimConfig, dt: f64, rng: &mut impl Rng) {
+    // 발판이 사라졌으면(창 닫힘, 다른 Space) 떨어진다.
     let surface = match surfaces.iter().find(|surface| surface.key == key)
     {
         Some(surface) => surface,
@@ -27,8 +27,8 @@ fn step_grounded(rabbit: &mut Rabbit, key: SurfaceKey, offset: f64, surfaces: &[
             return;
         }
     };
-    let x = surface.anchor_x + offset;
-    let span = match surface.span_at(x)
+    // 창이 움직여도 x는 그대로 둔다. 서 있던 자리가 가려졌거나 창이 옆으로 밀려나 발밑이 비었으면 떨어진다.
+    let span = match surface.span_at(rabbit.x)
     {
         Some(span) => span,
         None =>
@@ -37,14 +37,13 @@ fn step_grounded(rabbit: &mut Rabbit, key: SurfaceKey, offset: f64, surfaces: &[
             return;
         }
     };
-    rabbit.x = x;
     rabbit.y = surface.y;
 
     behavior_service::advance(rabbit, config, dt, rng);
     if rabbit.behavior == Behavior::Walk
     {
         let speed = lifecycle_service::walk_speed(rabbit.stage, config);
-        let next_x = x + rabbit.facing.sign() * speed * dt;
+        let next_x = rabbit.x + rabbit.facing.sign() * speed * dt;
         if span.contains(next_x)
         {
             rabbit.x = next_x;
@@ -53,7 +52,6 @@ fn step_grounded(rabbit: &mut Rabbit, key: SurfaceKey, offset: f64, surfaces: &[
         {
             rabbit.x = next_x;
             start_fall(rabbit, rabbit.facing.sign() * speed, -config.hop_speed);
-            return;
         }
         else
         {
@@ -61,7 +59,6 @@ fn step_grounded(rabbit: &mut Rabbit, key: SurfaceKey, offset: f64, surfaces: &[
             rabbit.x = span.clamp(next_x);
         }
     }
-    rabbit.footing = Footing::Grounded { surface: key, offset: rabbit.x - surface.anchor_x };
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -76,7 +73,7 @@ fn step_airborne(rabbit: &mut Rabbit, vx: f64, vy: f64, surfaces: &[Surface], mo
         {
             rabbit.x = next_x;
             rabbit.y = surface.y;
-            rabbit.footing = Footing::Grounded { surface: surface.key, offset: next_x - surface.anchor_x };
+            rabbit.footing = Footing::Grounded { surface: surface.key };
             behavior_service::rest(rabbit, config, rng);
             return;
         }
@@ -158,39 +155,51 @@ mod tests {
         }
     }
 
-    fn window_surface(id: u64, anchor_x: f64, y: f64, span: Span) -> Surface {
-        Surface { key: SurfaceKey::Window(id), anchor_x, y, spans: vec![span] }
+    fn window_surface(id: u64, y: f64, span: Span) -> Surface {
+        Surface { key: SurfaceKey::Window(id), y, spans: vec![span] }
     }
 
     #[test]
     fn falling_rabbit_lands_on_window_edge() {
         let config = SimConfig::default();
         let mut rng = StdRng::seed_from_u64(7);
-        let surfaces = [window_surface(9, 100.0, 300.0, Span::new(100.0, 500.0))];
+        let surfaces = [window_surface(9, 300.0, Span::new(100.0, 500.0))];
         let mut rabbit = rabbit_at(200.0, 100.0, Footing::Airborne { vx: 0.0, vy: 0.0 });
         for _ in 0..120
         {
             step(&mut rabbit, &surfaces, &[monitor()], &config, DT, &mut rng);
         }
-        assert_eq!(rabbit.y, 300.0);
-        assert_eq!(rabbit.footing, Footing::Grounded { surface: SurfaceKey::Window(9), offset: 100.0 });
+        assert_eq!((rabbit.x, rabbit.y), (200.0, 300.0));
+        assert_eq!(rabbit.footing, Footing::Grounded { surface: SurfaceKey::Window(9) });
     }
 
     #[test]
-    fn grounded_rabbit_follows_moving_window() {
+    fn grounded_rabbit_keeps_x_when_window_moves() {
         let config = SimConfig::default();
         let mut rng = StdRng::seed_from_u64(7);
-        let mut rabbit = rabbit_at(200.0, 300.0, Footing::Grounded { surface: SurfaceKey::Window(9), offset: 100.0 });
-        let moved = [window_surface(9, 400.0, 350.0, Span::new(400.0, 800.0))];
+        let mut rabbit = rabbit_at(200.0, 300.0, Footing::Grounded { surface: SurfaceKey::Window(9) });
+        let moved = [window_surface(9, 350.0, Span::new(150.0, 550.0))];
         step(&mut rabbit, &moved, &[monitor()], &config, DT, &mut rng);
-        assert_eq!((rabbit.x, rabbit.y), (500.0, 350.0));
+        assert_eq!((rabbit.x, rabbit.y), (200.0, 350.0));
+        assert!(!rabbit.is_airborne());
+    }
+
+    #[test]
+    fn rabbit_falls_when_window_slides_out_from_under() {
+        let config = SimConfig::default();
+        let mut rng = StdRng::seed_from_u64(7);
+        let mut rabbit = rabbit_at(200.0, 300.0, Footing::Grounded { surface: SurfaceKey::Window(9) });
+        let moved = [window_surface(9, 350.0, Span::new(400.0, 800.0))];
+        step(&mut rabbit, &moved, &[monitor()], &config, DT, &mut rng);
+        assert!(rabbit.is_airborne());
+        assert_eq!(rabbit.x, 200.0);
     }
 
     #[test]
     fn rabbit_falls_when_window_disappears() {
         let config = SimConfig::default();
         let mut rng = StdRng::seed_from_u64(7);
-        let mut rabbit = rabbit_at(200.0, 300.0, Footing::Grounded { surface: SurfaceKey::Window(9), offset: 100.0 });
+        let mut rabbit = rabbit_at(200.0, 300.0, Footing::Grounded { surface: SurfaceKey::Window(9) });
         step(&mut rabbit, &[], &[monitor()], &config, DT, &mut rng);
         assert!(rabbit.is_airborne());
     }
@@ -199,8 +208,8 @@ mod tests {
     fn rabbit_falls_when_spot_gets_covered() {
         let config = SimConfig::default();
         let mut rng = StdRng::seed_from_u64(7);
-        let mut rabbit = rabbit_at(200.0, 300.0, Footing::Grounded { surface: SurfaceKey::Window(9), offset: 100.0 });
-        let covered = [Surface { key: SurfaceKey::Window(9), anchor_x: 100.0, y: 300.0, spans: vec![Span::new(100.0, 150.0), Span::new(250.0, 500.0)] }];
+        let mut rabbit = rabbit_at(200.0, 300.0, Footing::Grounded { surface: SurfaceKey::Window(9) });
+        let covered = [Surface { key: SurfaceKey::Window(9), y: 300.0, spans: vec![Span::new(100.0, 150.0), Span::new(250.0, 500.0)] }];
         step(&mut rabbit, &covered, &[monitor()], &config, DT, &mut rng);
         assert!(rabbit.is_airborne());
     }
@@ -210,8 +219,8 @@ mod tests {
         let config = SimConfig { edge_drop_chance: 0.0, ..SimConfig::default() };
         let mut rng = StdRng::seed_from_u64(3);
         let span = Span::new(100.0, 160.0);
-        let surfaces = [window_surface(9, 100.0, 300.0, span)];
-        let mut rabbit = rabbit_at(150.0, 300.0, Footing::Grounded { surface: SurfaceKey::Window(9), offset: 50.0 });
+        let surfaces = [window_surface(9, 300.0, span)];
+        let mut rabbit = rabbit_at(150.0, 300.0, Footing::Grounded { surface: SurfaceKey::Window(9) });
         rabbit.behavior = Behavior::Walk;
         for _ in 0..3600
         {
@@ -225,8 +234,8 @@ mod tests {
     fn rabbit_turns_back_at_edge_of_the_world() {
         let config = SimConfig { edge_drop_chance: 1.0, ..SimConfig::default() };
         let mut rng = StdRng::seed_from_u64(3);
-        let surfaces = [Surface { key: SurfaceKey::Ground(0), anchor_x: 0.0, y: 725.0, spans: vec![Span::new(0.0, 1000.0)] }];
-        let mut rabbit = rabbit_at(990.0, 725.0, Footing::Grounded { surface: SurfaceKey::Ground(0), offset: 990.0 });
+        let surfaces = [Surface { key: SurfaceKey::Ground(0), y: 725.0, spans: vec![Span::new(0.0, 1000.0)] }];
+        let mut rabbit = rabbit_at(990.0, 725.0, Footing::Grounded { surface: SurfaceKey::Ground(0) });
         rabbit.behavior = Behavior::Walk;
         for _ in 0..60
         {
@@ -239,9 +248,9 @@ mod tests {
     fn rabbit_jumps_down_when_something_is_below() {
         let config = SimConfig { edge_drop_chance: 1.0, ..SimConfig::default() };
         let mut rng = StdRng::seed_from_u64(3);
-        let ground = Surface { key: SurfaceKey::Ground(0), anchor_x: 0.0, y: 725.0, spans: vec![Span::new(0.0, 1000.0)] };
-        let surfaces = [window_surface(9, 100.0, 300.0, Span::new(100.0, 200.0)), ground];
-        let mut rabbit = rabbit_at(199.0, 300.0, Footing::Grounded { surface: SurfaceKey::Window(9), offset: 99.0 });
+        let ground = Surface { key: SurfaceKey::Ground(0), y: 725.0, spans: vec![Span::new(0.0, 1000.0)] };
+        let surfaces = [window_surface(9, 300.0, Span::new(100.0, 200.0)), ground];
+        let mut rabbit = rabbit_at(199.0, 300.0, Footing::Grounded { surface: SurfaceKey::Window(9) });
         rabbit.behavior = Behavior::Walk;
         let mut left_window = false;
         for _ in 0..120
