@@ -64,12 +64,16 @@ impl Colony {
         }
         for _ in 0..self.config.initial_population
         {
-            let id = self.take_id();
-            if let Some(rabbit) = lifecycle_service::spawn_founder(id, &self.monitors, &mut self.rng)
-            {
-                self.rabbits.push(rabbit);
-            }
+            self.adopt();
         }
+    }
+
+    /// 털옷이 무작위인 어른 토끼를 새로 데려온다. 임의 모니터 위쪽에서 떨어진다. 데려온 토끼의 ID를 반환한다.
+    pub fn adopt(&mut self) -> Option<u64> {
+        let id = self.take_id();
+        let rabbit = lifecycle_service::spawn_founder(id, &self.monitors, &mut self.rng)?;
+        self.rabbits.push(rabbit);
+        Some(id)
     }
 
     /// 발판 목록을 교체한다.
@@ -202,6 +206,25 @@ mod tests {
         let baby = colony.rabbits().iter().find(|rabbit| rabbit.id == id).unwrap();
         assert_eq!(baby.stage, LifeStage::Baby);
         assert_eq!(colony.rabbits().len(), 3);
+    }
+
+    #[test]
+    fn adopting_a_second_rabbit_makes_breeding_possible() {
+        let mut colony = colony(1);
+        colony.populate_if_empty();
+        assert_eq!(colony.breed(), Err(BreedError::NotEnoughAdults));
+        let id = colony.adopt().unwrap();
+        let adopted = rabbit(&colony, id);
+        assert_eq!(adopted.stage, LifeStage::Adult);
+        assert!(adopted.is_airborne());
+        assert!(colony.breed().is_ok());
+    }
+
+    #[test]
+    fn adopting_without_monitors_does_nothing() {
+        let mut colony = Colony::new(SimConfig::default(), Vec::new(), 42);
+        assert_eq!(colony.adopt(), None);
+        assert!(colony.rabbits().is_empty());
     }
 
     fn landed_colony() -> Colony {

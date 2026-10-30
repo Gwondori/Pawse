@@ -1,4 +1,4 @@
-//! 트레이 아이콘과 메뉴. 창이 없는 앱이므로 번식/표시 설정/종료는 모두 여기서 한다.
+//! 트레이 아이콘과 메뉴. 창이 없는 앱이므로 데려오기/번식/표시 설정/종료는 모두 여기서 한다.
 
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -10,6 +10,7 @@ use tauri::AppHandle;
 use crate::habitat::HabitatState;
 
 const TRAY_ID: &str = "burrow-tray";
+const MENU_ADOPT: &str = "adopt";
 const MENU_BREED: &str = "breed";
 const MENU_SURFACES: &str = "surfaces";
 const MENU_LOG: &str = "log";
@@ -17,12 +18,13 @@ const MENU_QUIT: &str = "quit";
 
 /// 트레이 아이콘을 설치한다.
 pub fn install(app: &AppHandle, state: Arc<HabitatState>, open_log_viewer: fn(&AppHandle)) -> tauri::Result<()> {
+    let adopt = MenuItem::with_id(app, MENU_ADOPT, "토끼 데려오기", true, None::<&str>)?;
     let breed = MenuItem::with_id(app, MENU_BREED, "토끼 번식시키기", true, None::<&str>)?;
     let surfaces = CheckMenuItem::with_id(app, MENU_SURFACES, "발판 표시", true, state.show_surfaces.load(Ordering::Relaxed), None::<&str>)?;
     let log_viewer = MenuItem::with_id(app, MENU_LOG, "로그 뷰어", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, MENU_QUIT, "종료", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&breed, &surfaces, &log_viewer, &separator, &quit])?;
+    let menu = Menu::with_items(app, &[&adopt, &breed, &surfaces, &log_viewer, &separator, &quit])?;
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID).tooltip("burrow").menu(&menu).show_menu_on_left_click(true);
     if let Some(icon) = app.default_window_icon()
@@ -41,6 +43,11 @@ pub fn install(app: &AppHandle, state: Arc<HabitatState>, open_log_viewer: fn(&A
 fn handle_menu(app: &AppHandle, event: &MenuEvent, state: &HabitatState, surfaces_item: &CheckMenuItem<tauri::Wry>, open_log_viewer: fn(&AppHandle)) {
     match event.id().as_ref()
     {
+        MENU_ADOPT => match state.colony().adopt()
+        {
+            Some(id) => log::info!("토끼 {} 를 데려왔다.", id),
+            None => log::warn!("모니터가 없어 토끼를 데려오지 못했다."),
+        },
         MENU_BREED => match state.colony().breed()
         {
             Ok(id) => log::info!("토끼 {} 가 태어났다.", id),
