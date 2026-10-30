@@ -1,5 +1,5 @@
 [package]
-name = "tauri-mantine-template"
+name = "burrow"
 version = "0.1.0"
 description = "A Tauri App"
 authors = ["you"]
@@ -11,20 +11,21 @@ edition = "2021"
 # The `_lib` suffix may seem redundant but it is necessary
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
-name = "tauri_mantine_template_lib"
+name = "burrow_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }
 tauri-plugin-opener = "2"
 fern = "0.7"
 log = "0.4"
 chrono = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+rand = "0.8"
 
 # Desktop: save dialog for the log viewer's export (src/logger.rs). Phones have
 # no log viewer window.
@@ -34,3 +35,8 @@ tauri-plugin-dialog = "2"
 # iOS: bridge fern logs to os_log so Console.app / Xcode show them (src/logger.rs).
 [target.'cfg(target_os = "ios")'.dependencies]
 oslog = "0.2"
+
+# macOS: 창 목록 조회(CGWindowListCopyWindowInfo). tao와 같은 버전대를 사용한다.
+[target.'cfg(target_os = "macos")'.dependencies]
+core-graphics = "0.25"
+core-foundation = "0.10"

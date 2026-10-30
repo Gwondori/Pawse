@@ -1,0 +1,78 @@
+//! 시뮬레이션 설정.
+
+use rand::Rng;
+
+/// 초 단위 범위. 이 범위에서 균등 분포로 값을 뽑는다.
+#[derive(Debug, Clone, Copy)]
+pub struct SecondsRange {
+    pub min: f64,
+    pub max: f64,
+}
+
+impl SecondsRange {
+    pub fn sample(&self, rng: &mut impl Rng) -> f64 {
+        if self.min < self.max
+        {
+            rng.gen_range(self.min..self.max)
+        }
+        else
+        {
+            self.min
+        }
+    }
+}
+
+/// 시뮬레이션 수치 모음. 거리 단위는 point, 시간 단위는 초이다.
+#[derive(Debug, Clone)]
+pub struct SimConfig {
+    pub gravity: f64,
+    pub max_fall_speed: f64,
+    /// 깡총 걸음 한 주기 동안 나아가는 거리(몸 가로폭 대비 비율). Rive 걷기 애니메이션과 일치해야 한다.
+    pub walk_stride_ratio: f64,
+    /// 깡총 걸음 한 주기의 길이(초). Rive 걷기 애니메이션과 일치해야 한다.
+    pub walk_cycle_seconds: f64,
+    /// 가장자리에서 뛰어내리거나 태어날 때 위로 튀어 오르는 속도.
+    pub hop_speed: f64,
+    /// 화면에 그리는 몸 가로폭(point).
+    pub adult_size: f64,
+    pub baby_size: f64,
+    /// 새끼가 어른이 되기까지 걸리는 시간.
+    pub grow_seconds: f64,
+    pub idle_time: SecondsRange,
+    pub walk_time: SecondsRange,
+    /// 행동을 새로 고를 때 걷기를 고를 확률.
+    pub walk_chance: f64,
+    /// 걷기를 고를 때 방향을 바꿀 확률.
+    pub turn_chance: f64,
+    /// 발판 가장자리에 닿았을 때 뛰어내릴 확률(나머지는 돌아선다).
+    pub edge_drop_chance: f64,
+    /// 새끼의 털색/무늬가 부모와 상관없이 정해질 확률(유전자 하나당).
+    pub coat_mutation_chance: f64,
+    /// 가장 낮은 화면 아래로 이만큼 더 떨어지면 길을 잃은 것으로 보고 다시 떨어뜨린다.
+    pub rescue_margin: f64,
+    /// 처음 실행할 때 데려오는 토끼 수.
+    pub initial_population: usize,
+}
+
+impl Default for SimConfig {
+    fn default() -> Self {
+        Self {
+            gravity: 1800.0,
+            max_fall_speed: 1400.0,
+            walk_stride_ratio: 0.8,
+            walk_cycle_seconds: 0.5,
+            hop_speed: 260.0,
+            adult_size: 40.0,
+            baby_size: 24.0,
+            grow_seconds: 180.0,
+            idle_time: SecondsRange { min: 1.5, max: 5.0 },
+            walk_time: SecondsRange { min: 2.0, max: 6.0 },
+            walk_chance: 0.6,
+            turn_chance: 0.5,
+            edge_drop_chance: 0.35,
+            coat_mutation_chance: 0.1,
+            rescue_margin: 400.0,
+            initial_population: 2,
+        }
+    }
+}

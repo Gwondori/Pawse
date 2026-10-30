@@ -2,10 +2,15 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 
-import AppRouter from "./routers/AppRouter";
+import AppRouter, { OVERLAY_PATH } from "./routers/AppRouter";
 import { initLogger } from "./lib/logger";
 
 initLogger();
+
+// 오버레이 창은 배경이 투명해야 하므로 첫 렌더 전에 표시 클래스를 붙인다.
+if (window.location.pathname === OVERLAY_PATH) {
+    document.documentElement.classList.add("overlay-mode");
+}
 
 // Ctrl+Alt+L: toggle the log viewer window (main window only).
 if (window.location.pathname !== "/log-viewer") {

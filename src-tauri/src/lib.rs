@@ -1,5 +1,12 @@
 pub(crate) mod logger;
 
+mod core;
+#[cfg(desktop)]
+mod habitat;
+mod rabbit;
+mod utils;
+mod world;
+
 use tauri::{AppHandle, Manager};
 
 #[cfg(desktop)]
@@ -90,6 +97,13 @@ fn close_log_window_with_main(app: &tauri::App) {
     });
 }
 
+// 트레이 메뉴에서 로그 뷰어를 연다. 창 생성은 동기 컨텍스트에서 막힐 수 있으므로 비동기로 넘긴다.
+#[cfg(desktop)]
+fn request_log_window(app: &AppHandle) {
+    let handle = app.clone();
+    tauri::async_runtime::spawn(toggle_log_window(handle));
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
@@ -108,6 +122,13 @@ pub fn run() {
             #[cfg(desktop)]
             close_log_window_with_main(app);
 
+            // 창 없이 트레이로만 동작하므로 Dock 아이콘을 숨긴다.
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+
+            #[cfg(desktop)]
+            habitat::start(app.handle(), request_log_window)?;
+
             log::info!("Application started");
             Ok(())
         })
@@ -118,6 +139,7 @@ pub fn run() {
             logger::relay_log,
             logger::get_log_buffer,
             logger::export_logs,
+            habitat::controller::commands::subscribe_snapshot,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

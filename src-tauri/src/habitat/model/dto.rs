@@ -1,0 +1,73 @@
+//! 오버레이로 전달하는 스냅샷. 좌표는 해당 오버레이(모니터) 좌상단 기준 point이며 CSS px와 같다.
+
+use serde::Serialize;
+
+use crate::world::model::dto::MonitorArea;
+
+/// 오버레이 창과 담당 모니터의 연결.
+#[derive(Debug, Clone)]
+pub struct OverlayBinding {
+    pub label: String,
+    pub monitor: MonitorArea,
+}
+
+/// 자세. Rive view model의 pose 열거값과 이름이 같아야 한다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Pose {
+    Idle,
+    Walk,
+    Fall,
+}
+
+/// 무늬. Rive view model의 pattern 열거값과 이름이 같아야 한다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PatternView {
+    Solid,
+    Dutch,
+    Broken,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SurfaceKind {
+    Window,
+    Ground,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RabbitView {
+    pub id: u64,
+    /// 발 중앙 x.
+    pub x: f64,
+    /// 발 위치 y(몸의 아랫변).
+    pub y: f64,
+    /// 몸 가로폭.
+    pub size: f64,
+    /// 털색(0xRRGGBB).
+    pub fur_color: u32,
+    pub pattern: PatternView,
+    /// 진행 방향(-1 왼쪽, 1 오른쪽).
+    pub facing: f64,
+    pub pose: Pose,
+    pub baby: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SurfaceView {
+    pub kind: SurfaceKind,
+    pub x1: f64,
+    pub x2: f64,
+    pub y: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OverlaySnapshot {
+    pub rabbits: Vec<RabbitView>,
+    /// 발판 표시가 꺼져 있으면 비어 있다.
+    pub surfaces: Vec<SurfaceView>,
+}

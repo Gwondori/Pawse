@@ -1,0 +1,28 @@
+/* 오버레이 창 전용. main.tsx가 /overlay 경로에서만 html에 overlay-mode 클래스를 붙인다. */
+
+html.overlay-mode,
+html.overlay-mode body,
+html.overlay-mode #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: transparent;
+    color-scheme: normal;
+}
+
+.overlay-stage {
+    position: relative;
+    width: 100%;
+    height: 100%;
+}
+
+/* Rive 캔버스(WebGL2) 위에 2D 보조 레이어를 겹친다. */
+.overlay-canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}

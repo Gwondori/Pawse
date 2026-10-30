@@ -3,9 +3,14 @@ import { MantineProvider } from "@mantine/core";
 
 import "@mantine/core/styles.css";
 import "../styles/App.css";
+import "../styles/Overlay.css";
 
 import Home from "../pages/Home";
 import LogViewer from "../pages/LogViewer";
+import Overlay from "../pages/Overlay";
+
+// src-tauri habitat::adapter::overlay_window::OVERLAY_ROUTE 와 일치해야 한다.
+export const OVERLAY_PATH = "/overlay";
 
 interface RouteConfig {
     path: string;
@@ -30,6 +35,7 @@ export default function AppRouter() {
                         <Route key={route.path} path={route.path} element={route.element} />
                     ))}
                     <Route path="/log-viewer" element={<LogViewer />} />
+                    <Route path={OVERLAY_PATH} element={<Overlay />} />
                 </Routes>
             </BrowserRouter>
         </MantineProvider>

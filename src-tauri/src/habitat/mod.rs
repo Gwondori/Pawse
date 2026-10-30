@@ -1,0 +1,77 @@
+//! 서식지 도메인. 발판/토끼 도메인을 묶어 루프를 돌리고, 모니터별 오버레이 창과 트레이를 관리한다.
+
+pub mod adapter;
+pub mod controller;
+pub mod model;
+pub mod service;
+
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use rand::Rng;
+use tauri::{AppHandle, Manager};
+
+use crate::core::ticker::{self, Ticker};
+use crate::rabbit::model::config::SimConfig;
+use crate::rabbit::service::colony_service::Colony;
+use crate::world::adapter::{create_window_source, monitor_source};
+use crate::world::model::config::WorldConfig;
+use adapter::channel_sink::ChannelSink;
+use model::config::HabitatConfig;
+use service::runner::Runner;
+
+/// 루프 스레드와 트레이가 함께 쓰는 상태.
+pub struct HabitatState {
+    colony: Mutex<Colony>,
+    /// 발판 디버그 표시 여부.
+    pub show_surfaces: AtomicBool,
+}
+
+impl HabitatState {
+    pub fn new(colony: Colony) -> Self {
+        Self { colony: Mutex::new(colony), show_surfaces: AtomicBool::new(false) }
+    }
+
+    /// 무리에 대한 잠금을 얻는다. 다른 스레드가 패닉으로 잠금을 오염시켜도 상태를 계속 사용한다.
+    pub fn colony(&self) -> MutexGuard<'_, Colony> {
+        match self.colony.lock()
+        {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        }
+    }
+}
+
+/// 앱 수명 동안 루프 스레드를 유지하기 위한 관리 상태. drop되면 루프가 멈춘다.
+struct HabitatLoop(#[allow(dead_code)] Ticker);
+
+/// 서식지를 시작한다. 모니터마다 오버레이를 띄우고, 트레이를 설치하고, 시뮬레이션 루프를 돌린다.
+pub fn start(app: &AppHandle, open_log_viewer: fn(&AppHandle)) -> tauri::Result<()> {
+    let monitors = monitor_source::read_monitors(app)?;
+    if monitors.is_empty()
+    {
+        log::error!("모니터를 찾지 못해 서식지를 시작하지 않는다.");
+        return Ok(());
+    }
+    for monitor in &monitors
+    {
+        log::info!("모니터 {}: bounds={:?} work={:?}", monitor.index, monitor.bounds, monitor.work);
+    }
+
+    let habitat_config = HabitatConfig::default();
+    let mut colony = Colony::new(SimConfig::default(), monitors.clone(), rand::thread_rng().gen());
+    colony.populate_if_empty();
+    let state = Arc::new(HabitatState::new(colony));
+
+    let sink = Arc::new(ChannelSink::default());
+    app.manage(sink.clone());
+
+    let overlays = adapter::overlay_window::open_overlays(app, &monitors)?;
+    controller::tray::install(app, state.clone(), open_log_viewer)?;
+
+    let mut runner = Runner::new(state, create_window_source(), sink, overlays, WorldConfig::default(), &habitat_config);
+    let ticker = ticker::spawn("habitat-loop", habitat_config.tick_interval, habitat_config.max_step, move |dt| runner.on_tick(dt))?;
+    app.manage(HabitatLoop(ticker));
+    log::info!("서식지를 시작했다. 오버레이 {}개", monitors.len());
+    Ok(())
+}
