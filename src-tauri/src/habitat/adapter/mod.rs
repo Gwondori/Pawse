@@ -36,6 +36,6 @@ pub fn create_pointer_source() -> Box<dyn PointerSource> {
 /// 현재 플랫폼에 맞는 PointerSource를 만든다.
 #[cfg(not(target_os = "macos"))]
 pub fn create_pointer_source() -> Box<dyn PointerSource> {
-    log::warn!("이 플랫폼용 포인터 어댑터가 아직 없어 토끼를 잡을 수 없다.");
+    log::warn!("이 플랫폼용 포인터 어댑터가 아직 없어 개체를 잡을 수 없다.");
     Box::new(noop::NoopPointerSource)
 }

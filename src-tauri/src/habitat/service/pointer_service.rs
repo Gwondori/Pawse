@@ -36,7 +36,7 @@ impl PointerTracker {
             {
                 if let Some(id) = colony.grab_at(pointer.x, pointer.y)
                 {
-                    log::debug!("토끼 {} 를 잡았다.", id);
+                    log::debug!("개체 {} 를 잡았다.", id);
                 }
             }
             colony.move_held(pointer.x, pointer.y);
@@ -55,7 +55,7 @@ impl PointerTracker {
 fn release(colony: &mut Colony) {
     for id in colony.release_held()
     {
-        log::debug!("토끼 {} 를 놓았다.", id);
+        log::debug!("개체 {} 를 놓았다.", id);
     }
 }
 

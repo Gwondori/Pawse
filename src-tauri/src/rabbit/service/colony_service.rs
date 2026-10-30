@@ -21,7 +21,7 @@ impl fmt::Display for BreedError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self
         {
-            BreedError::NotEnoughAdults => write!(f, "어른 토끼가 두 마리 이상 있어야 번식할 수 있다"),
+            BreedError::NotEnoughAdults => write!(f, "어른이 두 마리 이상 있어야 번식할 수 있다"),
         }
     }
 }

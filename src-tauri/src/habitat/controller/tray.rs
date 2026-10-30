@@ -10,6 +10,8 @@ use tauri::AppHandle;
 use crate::habitat::HabitatState;
 
 const TRAY_ID: &str = "burrow-tray";
+/// 메뉴와 로그에 쓰는 동물 이름. 그림 에셋(public/sprites)을 다른 동물로 바꾸면 함께 바꾼다.
+const PET_NAME: &str = "강아지";
 const MENU_ADOPT: &str = "adopt";
 const MENU_BREED: &str = "breed";
 const MENU_SURFACES: &str = "surfaces";
@@ -18,8 +20,8 @@ const MENU_QUIT: &str = "quit";
 
 /// 트레이 아이콘을 설치한다.
 pub fn install(app: &AppHandle, state: Arc<HabitatState>, open_log_viewer: fn(&AppHandle)) -> tauri::Result<()> {
-    let adopt = MenuItem::with_id(app, MENU_ADOPT, "토끼 데려오기", true, None::<&str>)?;
-    let breed = MenuItem::with_id(app, MENU_BREED, "토끼 번식시키기", true, None::<&str>)?;
+    let adopt = MenuItem::with_id(app, MENU_ADOPT, format!("{} 데려오기", PET_NAME), true, None::<&str>)?;
+    let breed = MenuItem::with_id(app, MENU_BREED, format!("{} 번식시키기", PET_NAME), true, None::<&str>)?;
     let surfaces = CheckMenuItem::with_id(app, MENU_SURFACES, "발판 표시", true, state.show_surfaces.load(Ordering::Relaxed), None::<&str>)?;
     let log_viewer = MenuItem::with_id(app, MENU_LOG, "로그 뷰어", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
@@ -45,12 +47,12 @@ fn handle_menu(app: &AppHandle, event: &MenuEvent, state: &HabitatState, surface
     {
         MENU_ADOPT => match state.colony().adopt()
         {
-            Some(id) => log::info!("토끼 {} 를 데려왔다.", id),
-            None => log::warn!("모니터가 없어 토끼를 데려오지 못했다."),
+            Some(id) => log::info!("{} {} 를 데려왔다.", PET_NAME, id),
+            None => log::warn!("모니터가 없어 {}를 데려오지 못했다.", PET_NAME),
         },
         MENU_BREED => match state.colony().breed()
         {
-            Ok(id) => log::info!("토끼 {} 가 태어났다.", id),
+            Ok(id) => log::info!("{} {} 가 태어났다.", PET_NAME, id),
             Err(error) => log::warn!("번식하지 못했다: {}", error),
         },
         MENU_SURFACES =>

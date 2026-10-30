@@ -124,7 +124,7 @@ fn rescue(rabbit: &mut Rabbit, monitors: &[MonitorArea], rng: &mut impl Rng) {
     rabbit.x = rng.gen_range(span.start..span.end);
     rabbit.y = monitor.work.top();
     rabbit.footing = Footing::Airborne { vx: 0.0, vy: 0.0 };
-    log::debug!("토끼 {}가 화면 밖으로 떨어져 모니터 {}로 옮겼다.", rabbit.id, monitor.index);
+    log::debug!("개체 {}가 화면 밖으로 떨어져 모니터 {}로 옮겼다.", rabbit.id, monitor.index);
 }
 
 #[cfg(test)]

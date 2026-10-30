@@ -18,12 +18,12 @@ const GRABBING_CLASS = "is-grabbing";
 async function loadActorStage(canvas: HTMLCanvasElement): Promise<ActorStage | null> {
     const rive = await loadRiveStage(canvas);
     if (rive) {
-        console.info("Rive 에셋으로 토끼를 그린다.");
+        console.info("Rive 에셋으로 그린다.");
         return rive;
     }
     const sprite = await loadSpriteStage(canvas);
     if (sprite) {
-        console.info("스프라이트 에셋으로 토끼를 그린다.");
+        console.info("스프라이트 에셋으로 그린다.");
     }
     return sprite;
 }
@@ -121,7 +121,7 @@ function Overlay() {
                     return;
                 }
                 if (!loaded) {
-                    console.info("토끼 그림 에셋(Rive/스프라이트)이 없어 대체 그래픽을 사용한다.");
+                    console.info("그림 에셋(Rive/스프라이트)이 없어 대체 그래픽을 사용한다.");
                     return;
                 }
                 cancelFrame();
@@ -129,7 +129,7 @@ function Overlay() {
                 scheduleFrame();
             })
             .catch((error) => {
-                console.warn(`토끼 그림 에셋을 불러오지 못해 대체 그래픽을 사용한다: ${String(error)}`);
+                console.warn(`그림 에셋을 불러오지 못해 대체 그래픽을 사용한다: ${String(error)}`);
             });
 
         return () => {
