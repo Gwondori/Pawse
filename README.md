@@ -12,8 +12,9 @@ picked up with the mouse.
   bottom of each screen. Parts of an edge hidden behind another window do not
   count. Pets walk behind the Dock to get from one side to the other.
 - **Moving** — pets mostly walk, and now and then dash off at a hop for a
-  couple of seconds. A pet next to a higher window edge sometimes crouches and
-  jumps up onto it, and every landing ends with a little crouch.
+  couple of seconds. Walking up to the Dock or a lower window beside it, a
+  pet often crouches and jumps up onto it instead of passing behind, and every
+  landing ends with a little crouch.
 - **Resting** — between walks a pet stands still, or does something on the
   spot: looks around, sniffs the air or cleans an ear. Now and then it settles
   in for a while instead: it sits down and dozes off, lies down to sleep, or
@@ -21,13 +22,13 @@ picked up with the mouse.
   to the end.
 - **Moving windows** — a pet keeps its place on the screen and only follows the
   window's height. If the window slides out from under it, it falls.
-- **Mouse** — rest the cursor on a pet to pet it: it stops, closes its eyes
-  happily, and opens them again shortly after the cursor leaves. A pet that is
-  dozing or lying down gets up first. A cursor that has not moved for a few
-  seconds does not count, so a pet never gets stuck under a parked cursor.
-  Bring the cursor close and a pet that is just standing or walking turns to
-  sniff it (at most every 20 seconds). Click a pet and it jumps in surprise;
-  drag it to pick it up, and let go to drop it straight down.
+- **Mouse** — stroke a pet's head by moving the cursor back and forth over
+  it: the pet stops, closes its eyes happily, and opens them again shortly
+  after you stop. A pet that is dozing or lying down gets up first. Resting
+  the cursor on a pet or bringing it close makes a pet that is just standing
+  or walking turn and sniff it (at most every 20 seconds); a cursor that has
+  not moved for a few seconds is ignored. Click a pet and it jumps in
+  surprise; drag it to pick it up, and let go to drop it straight down.
 - **Tray menu** — adopt another pet, show the platforms as debug lines, open
   the log viewer, quit. The app has no window and no Dock icon, only the menu
   bar icon.

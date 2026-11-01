@@ -31,7 +31,7 @@
 | `sheets` | 시트 이름 → `{ url, columns, rows, cellWidth, cellHeight, anchorX, anchorY }`. 이미지 크기는 칸 크기 × 칸 수와 같아야 한다 |
 | `cellWidth`, `cellHeight` | 칸 하나의 크기(px). 시트에 적지 않으면 최상위 값을 쓴다 |
 | `anchorX`, `anchorY` | 칸 안에서 발 중앙의 위치(px). 시트에 적지 않으면 최상위 값을 쓴다 |
-| `poses` | 자세 → 애니메이션. `idle`, `walk`, `fall`, `held`는 반드시 있어야 한다. `run`(깡충깡충 달리기)은 없으면 `walk`로, `jump`(공중에서 솟아오르는 중)는 없으면 `fall`로 그린다. `crouch`(뛰기 전 웅크리기)와 `land`(착지)는 없으면 `idle`로 그린다. `petted`(커서가 몸 위에 머물러 쓰다듬어지는 중), 잔동작 `look`(둘러보기), `sniff`(킁킁거리기), `groom`(귀 닦기), 앉거나 누워 쉬는 `doze`(앉아 졸기), `sleep`(엎드려 자기), `roll`(배를 보이고 뒹굴기), 클릭에 놀라 뛰는 `poked`는 없으면 `idle`로 그린다 |
+| `poses` | 자세 → 애니메이션. `idle`, `walk`, `fall`, `held`는 반드시 있어야 한다. `run`(깡충깡충 달리기)은 없으면 `walk`로, `jump`(공중에서 솟아오르는 중)는 없으면 `fall`로 그린다. `crouch`(뛰기 전 웅크리기)와 `land`(착지)는 없으면 `idle`로 그린다. `petted`(커서로 머리를 왔다 갔다 쓰다듬어지는 중), 잔동작 `look`(둘러보기), `sniff`(킁킁거리기), `groom`(귀 닦기), 앉거나 누워 쉬는 `doze`(앉아 졸기), `sleep`(엎드려 자기), `roll`(배를 보이고 뒹굴기), 클릭에 놀라 뛰는 `poked`는 없으면 `idle`로 그린다 |
 
 애니메이션은 `{ sheet, intro, frames, outro, fps | stepRatio, anchorX, anchorY }` 이다.
 
@@ -87,7 +87,7 @@
 | `poked` | `poke-jump-reaction` | 2~27 (8fps, 3.25초. 움찔, 놀람 표시, 웅크렸다가 제자리에서 뛰어올라 착지) |
 | `roll` | `ground-roll-over` | 0~7로 벌러덩 눕고, 8~31(버둥, 데굴)을 반복. 끝날 때 5~0을 거꾸로 재생해 일어선다 (8fps) |
 | `look` | `idle-look-around` | 0~31 (8fps, 4초. 위·뒤, 반대쪽을 둘러본다) |
-| `sniff` | `sniff-idle-motion` | 0~31 (8fps, 4초. 코를 들고 킁킁거린다. 커서가 가까이 올 때도 쓴다). `idle/`의 파일을 쓴다 |
+| `sniff` | `sniff-idle-motion` | 0~31 (8fps, 4초. 코를 들고 킁킁거린다. 커서를 올려 두거나 가까이 댈 때도 쓴다). `idle/`의 파일을 쓴다 |
 | `groom` | `ear-clean-idle` | 0~31 (8fps, 4초. 귀를 내려 앞발로 닦는다) |
 
 ## 확인 방법
