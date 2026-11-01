@@ -9,6 +9,23 @@ pub enum Behavior {
     Walk,
     /// 커서가 몸 위에 머물러 쓰다듬어지고 있다. 커서가 떠난 뒤에도 잠깐 이어진다.
     Petted,
+    /// 쉬는 동안 제자리에서 하는 잔동작. 서 있는 자세로 시작해 서 있는 자세로 끝난다.
+    Fidget(Fidget),
+}
+
+/// 잔동작 종류.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fidget {
+    /// 위와 뒤, 반대쪽을 둘러본다.
+    Look,
+    /// 코를 들고 킁킁거린다.
+    Sniff,
+    /// 귀를 내려 앞발로 닦는다.
+    Groom,
+}
+
+impl Fidget {
+    pub const ALL: [Fidget; 3] = [Fidget::Look, Fidget::Sniff, Fidget::Groom];
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

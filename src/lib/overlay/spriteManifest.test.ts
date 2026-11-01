@@ -38,6 +38,11 @@ const PER_SHEET = {
 
 const SPRITES_DIR = resolve(__dirname, "../../../public/sprites");
 
+// 잔동작 자세. 시뮬레이션은 잔동작을 SimConfig::fidget_seconds(src-tauri/src/pet/model/config.rs) 동안 유지한다.
+// 잔동작 그림의 칸 수나 fps를 바꾸면 이 값과 fidget_seconds를 함께 고친다.
+const FIDGET_POSES = ["look", "sniff", "groom"] as const;
+const FIDGET_SECONDS = 4;
+
 // PNG 파일의 크기. 시그니처(8바이트) 다음에 오는 IHDR 청크에 너비와 높이가 있다.
 function pngSize(path: string): { width: number; height: number } {
     const data = readFileSync(path);
@@ -97,6 +102,15 @@ describe("parseManifest", () => {
         expect(parseManifest({ ...VALID, poses }).poses.petted).toMatchObject({ intro: [5], frames: [6] });
     });
 
+    it("draws the fidget poses like idle when the art has none", () => {
+        const manifest = parseManifest(VALID);
+        for (const pose of FIDGET_POSES) {
+            expect(manifest.poses[pose]).toEqual(manifest.poses.idle);
+        }
+        const poses = { ...VALID.poses, sniff: { sheet: "main", frames: [4, 5], fps: 4 } };
+        expect(parseManifest({ ...VALID, poses }).poses.sniff).toMatchObject({ frames: [4, 5] });
+    });
+
     it("rejects intro frames outside the sheet", () => {
         const poses = { ...VALID.poses, idle: { sheet: "main", frames: [0, 1], intro: [9], fps: 4 } };
         expect(() => parseManifest({ ...VALID, poses })).toThrow(/poses.idle.intro\[0\]/);
@@ -128,6 +142,14 @@ describe("bundled sprites", () => {
             const sheet = manifest.sheets[animation.sheet];
             expect(animation.anchorX).toBeLessThan(sheet.cellWidth);
             expect(animation.anchorY).toBeLessThan(sheet.cellHeight);
+        }
+    });
+
+    it("play each fidget exactly as long as the simulation holds it", () => {
+        for (const pose of FIDGET_POSES) {
+            const animation = manifest.poses[pose];
+            const seconds = (animation.intro.length + animation.frames.length) / (animation.fps ?? Number.NaN);
+            expect({ pose, seconds }).toEqual({ pose, seconds: FIDGET_SECONDS });
         }
     });
 });

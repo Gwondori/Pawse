@@ -3,7 +3,7 @@
 use crate::habitat::model::dto::{OverlaySnapshot, PatternView, Pose, PetView, SurfaceKind, SurfaceView};
 use crate::pet::model::coat::CoatPattern;
 use crate::pet::model::config::SimConfig;
-use crate::pet::model::pet::{Behavior, Pet};
+use crate::pet::model::pet::{Behavior, Fidget, Pet};
 use crate::pet::service::lifecycle_service;
 use crate::utils::geometry::{Rect, Span};
 use crate::world::model::dto::{MonitorArea, Surface, SurfaceKey};
@@ -44,6 +44,7 @@ fn pet_view(pet: &Pet, origin: &Rect, config: &SimConfig) -> Option<PetView> {
             Behavior::Idle => Pose::Idle,
             Behavior::Walk => Pose::Walk,
             Behavior::Petted => Pose::Petted,
+            Behavior::Fidget(fidget) => fidget_pose(fidget),
         }
     };
     Some(PetView {
@@ -56,6 +57,15 @@ fn pet_view(pet: &Pet, origin: &Rect, config: &SimConfig) -> Option<PetView> {
         facing: pet.facing.sign(),
         pose,
     })
+}
+
+fn fidget_pose(fidget: Fidget) -> Pose {
+    match fidget
+    {
+        Fidget::Look => Pose::Look,
+        Fidget::Sniff => Pose::Sniff,
+        Fidget::Groom => Pose::Groom,
+    }
 }
 
 fn pattern_view(pattern: CoatPattern) -> PatternView {
@@ -141,6 +151,17 @@ mod tests {
         pet.footing = Footing::Airborne { vx: 0.0, vy: 100.0 };
         let snapshot = build(&[pet], &[], &second_monitor(), &SimConfig::default(), false);
         assert_eq!(snapshot.pets[0].pose, Pose::Fall);
+    }
+
+    #[test]
+    fn fidgeting_pet_shows_the_pose_of_its_fidget() {
+        let mut pet = pet_at(1100.0, 500.0);
+        for (fidget, pose) in [(Fidget::Look, Pose::Look), (Fidget::Sniff, Pose::Sniff), (Fidget::Groom, Pose::Groom)]
+        {
+            pet.behavior = Behavior::Fidget(fidget);
+            let snapshot = build(std::slice::from_ref(&pet), &[], &second_monitor(), &SimConfig::default(), false);
+            assert_eq!(snapshot.pets[0].pose, pose);
+        }
     }
 
     #[test]

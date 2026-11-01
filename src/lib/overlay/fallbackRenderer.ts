@@ -26,6 +26,9 @@ const POSE_STRETCH: Record<PetPose, number> = {
     fall: 1.15,
     held: 1.3,
     petted: 1,
+    look: 1,
+    sniff: 1,
+    groom: 1,
 };
 
 const SURFACE_STROKE: Record<SurfaceKind, string> = {

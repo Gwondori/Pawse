@@ -22,6 +22,12 @@ pub enum Pose {
     Held,
     /// 커서가 몸 위에 머물러 쓰다듬어지고 있다.
     Petted,
+    /// 잔동작: 둘러보기.
+    Look,
+    /// 잔동작: 킁킁거리기.
+    Sniff,
+    /// 잔동작: 귀 닦기.
+    Groom,
 }
 
 /// 무늬. 프론트엔드 types/overlay.ts 의 CoatPattern과 이름이 같아야 한다.

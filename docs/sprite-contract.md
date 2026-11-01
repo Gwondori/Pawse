@@ -31,7 +31,7 @@
 | `sheets` | 시트 이름 → `{ url, columns, rows, cellWidth, cellHeight, anchorX, anchorY }`. 이미지 크기는 칸 크기 × 칸 수와 같아야 한다 |
 | `cellWidth`, `cellHeight` | 칸 하나의 크기(px). 시트에 적지 않으면 최상위 값을 쓴다 |
 | `anchorX`, `anchorY` | 칸 안에서 발 중앙의 위치(px). 시트에 적지 않으면 최상위 값을 쓴다 |
-| `poses` | 자세 → 애니메이션. `idle`, `walk`, `fall`, `held`는 반드시 있어야 한다. `petted`(커서가 몸 위에 머물러 쓰다듬어지는 중)는 없으면 `idle`로 그린다 |
+| `poses` | 자세 → 애니메이션. `idle`, `walk`, `fall`, `held`는 반드시 있어야 한다. `petted`(커서가 몸 위에 머물러 쓰다듬어지는 중)와 잔동작 `look`(둘러보기), `sniff`(킁킁거리기), `groom`(귀 닦기)은 없으면 `idle`로 그린다 |
 
 애니메이션은 `{ sheet, intro, frames, fps | stepRatio, anchorX, anchorY }` 이다.
 
@@ -47,6 +47,9 @@
 - 자세가 바뀔 때마다 처음 프레임부터 재생한다. 걷기는 걸은 거리도 처음부터 센다.
   그래서 첫 프레임은 앞 자세에서 자연스럽게 이어지는 칸(보통 서 있는 자세에 가까운 칸)으로 둔다.
 - 전용 그림이 없는 자세는 다른 시트의 칸을 빌려 쓸 수 있다.
+- 잔동작(`look`, `sniff`, `groom`)은 쉬는 동안 한 번씩 하는 동작이다. 서 있는 자세로 시작해 서 있는 자세로 끝나는 칸을 적는다.
+  시뮬레이션이 잔동작을 정해진 시간(`SimConfig::fidget_seconds`) 동안 유지하므로, 칸 수 / `fps`를 그 시간에 맞춘다.
+  길이가 짧으면 동작이 한 바퀴 더 돌고, 길면 중간에 잘린다.
 
 ## 지금 들어 있는 토끼
 
@@ -64,9 +67,13 @@
 | `fall` | `locomotion-jump-cycle` | 17 (뛰어내리는 자세). 가장 낮은 점을 발 위치로 적었다 |
 | `held` | `drag-and-drop` | 7~14 (8fps, 들려서 버둥거린다) |
 | `petted` | `happy-petting-reaction` | 1~5로 눈을 감고, 6~23을 반복한다 (8fps) |
+| `look` | `idle-look-around` | 0~31 (8fps, 4초. 위·뒤, 반대쪽을 둘러본다) |
+| `sniff` | `sniff-idle-motion` | 0~31 (8fps, 4초. 코를 들고 킁킁거린다). `idle/`의 파일을 쓴다 |
+| `groom` | `ear-clean-idle` | 0~31 (8fps, 4초. 귀를 내려 앞발로 닦는다) |
 
 ## 확인 방법
 
 - 트레이 메뉴의 "발판 표시"를 켜고 발이 선에 닿아 있는지 본다.
 - 로그 뷰어에서 `스프라이트`로 검색해 에셋 로드 결과를 확인한다.
-- `npm test`가 `public/sprites/sprite.json`이 계약을 지키는지, 적힌 칸 크기가 실제 이미지와 맞는지 검사한다.
+- `npm test`가 `public/sprites/sprite.json`이 계약을 지키는지, 적힌 칸 크기가 실제 이미지와 맞는지,
+  잔동작 길이가 시뮬레이션의 `fidget_seconds`와 같은지 검사한다.

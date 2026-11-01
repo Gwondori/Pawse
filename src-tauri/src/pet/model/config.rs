@@ -44,6 +44,11 @@ pub struct SimConfig {
     pub walk_chance: f64,
     /// 걷기를 고를 때 방향을 바꿀 확률.
     pub turn_chance: f64,
+    /// 걷지 않기로 했을 때 그냥 서 있는 대신 잔동작(둘러보기, 킁킁, 귀 닦기)을 할 확률.
+    pub fidget_chance: f64,
+    /// 잔동작 한 번의 길이(초). 그림이 끝까지 재생되어 서 있는 자세로 돌아온 뒤 다음 행동으로 넘어가도록
+    /// sprite.json의 해당 자세 칸 수 / fps로 맞춘다.
+    pub fidget_seconds: f64,
     /// 발판 가장자리에 닿았을 때 뛰어내릴 확률(나머지는 돌아선다).
     pub edge_drop_chance: f64,
     /// 커서가 몸 위에 이만큼 머물러야 쓰다듬는 것으로 본다(초). 커서가 지나가기만 할 때는 반응하지 않는다.
@@ -73,6 +78,9 @@ impl Default for SimConfig {
             walk_time: SecondsRange { min: 2.0, max: 6.0 },
             walk_chance: 0.6,
             turn_chance: 0.5,
+            fidget_chance: 0.5,
+            // 토끼 잔동작 그림(look-around, sniff, ear-clean)은 모두 32칸이고 8fps로 재생한다.
+            fidget_seconds: 4.0,
             edge_drop_chance: 0.35,
             petting_delay: 0.3,
             petting_linger: 0.8,

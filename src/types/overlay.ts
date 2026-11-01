@@ -2,7 +2,8 @@
 
 // 자세. 스프라이트 설정(public/sprites/sprite.json)의 poses 키와 이름이 같다.
 // petted는 커서가 몸 위에 머물러 쓰다듬어지고 있는 자세이다.
-export type PetPose = "idle" | "walk" | "fall" | "held" | "petted";
+// look, sniff, groom은 쉬는 동안 하는 잔동작(둘러보기, 킁킁거리기, 귀 닦기)이다.
+export type PetPose = "idle" | "walk" | "fall" | "held" | "petted" | "look" | "sniff" | "groom";
 
 // 무늬. 대체 그래픽이 흰 부분을 그릴 때 쓴다.
 export type CoatPattern = "solid" | "dutch" | "broken";
