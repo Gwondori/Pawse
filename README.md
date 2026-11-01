@@ -63,6 +63,10 @@ npm run tauri dev
 - Start with [docs/development-notes.md](docs/development-notes.md): current
   state, decisions, code map and the next steps (in Korean).
 - Tests: `npm test` (frontend) and `npm run test:rust` (simulation).
+- App icon: `python3 scripts/icons/make_app_icon.py` turns the first frame of
+  the idle pose into `src-tauri/icons/app-icon.png` (it needs Pillow), and
+  `npm run tauri icon src-tauri/icons/app-icon.png` makes every platform's
+  icon from it. The menu bar icon is the same picture.
 - Recommended IDE: [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
 
 ## Before shipping (not just `dev`)

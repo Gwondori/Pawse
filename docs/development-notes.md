@@ -34,6 +34,7 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 | `public/sprites/` | 앱이 읽는 그림. `sprite.json`이 자세와 그림을 잇는다 |
 | `assets/sprites/rabit/` | 토끼 원본 시트. 빌드에 들어가지 않는다 |
 | `scripts/sprites/clean_sheets.py` | 원본 시트를 앱용으로 정리한다 |
+| `scripts/icons/make_app_icon.py` | 대기 자세 첫 칸으로 앱 아이콘 원본을 만든다 |
 | `docs/sprite-contract.md` | `sprite.json` 형식 |
 
 ## 실행과 검증
@@ -42,6 +43,10 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 - 타입 검사: `npx tsc --noEmit -p .`
 - 테스트: `npm test` (프런트엔드, vitest), `npm run test:rust` (시뮬레이션, cargo test)
 - 스프라이트 정리: `python3 scripts/sprites/clean_sheets.py` (numpy, scipy, Pillow 필요). 결과를 스스로 검증하고, 틀리면 실패로 끝난다.
+- 앱 아이콘: `python3 scripts/icons/make_app_icon.py`(Pillow 필요)로 `sprite.json`의 `idle` 첫 칸에서 1024px 원본(`src-tauri/icons/app-icon.png`)을 만들고,
+  `npm run tauri icon src-tauri/icons/app-icon.png`로 플랫폼별 아이콘을 만든다. 함께 생기는 `icons/android`, `icons/ios`는 데스크톱 전용이라 지운다.
+  트레이 아이콘도 같은 그림이다(`default_window_icon`). 템플릿의 `npm run chicon`(genicns.js)은 `sharp`, `png-to-ico`가 설치돼 있지 않아 동작하지 않는다.
+- 이 맥에서 `python3`이 가상환경 파이썬을 먼저 찾으면 Pillow가 없다. `~/.pyenv/shims/python3`에는 있다.
 
 ## 사용자와 정한 원칙
 
@@ -170,6 +175,8 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 ## 결정 기록
 
 - 강아지에서 토끼로 바꿨다. 강아지 그림 파일은 아직 `public/sprites/`에 남아 있다(다음 할 일 참고).
+- 앱 아이콘은 템플릿의 Tauri 로고 대신 토끼 서 있는 자세(idle 0번)를 쓴다(사용자 선택, 2026-11-01). 그림은 고치지 않고 자르기·여백·크기 조절만 했다.
+  토끼가 원래 약 166x239px라 1024px 원본은 3.76배 늘린 것이어서, 아주 큰 크기에서는 조금 흐리다. 배경은 투명이고 트레이 아이콘도 같은 컬러 그림이다.
 - 걷기 속도를 그림에 맞춰 128pt/s에서 약 31pt/s로 낮췄다(사용자 선택). 빠른 이동은 질주 시트로 넣었고, 같은 원칙으로 속도를 그림에 맞췄다(약 288pt/s).
   처음에는 0.6~1.6초만 달렸는데, 앱에서 본 사용자가 너무 짧다고 해서 1.5~3초로 늘렸다(2026-11-01). 느리게 하려면 `run_cycle_seconds`를 늘리면 된다(그림이 그만큼 느리게 재생되고 발은 미끄러지지 않는다).
 - 번식 기능을 지웠다(사용자 요청). 새끼와 성장도 번식으로만 생겨서 함께 지웠다. 털색과 무늬는 대체 그림이 쓰므로 남겼다.
