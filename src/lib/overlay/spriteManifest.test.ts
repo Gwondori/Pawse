@@ -41,10 +41,14 @@ const SPRITES_DIR = resolve(__dirname, "../../../public/sprites");
 
 // 시뮬레이션이 자세를 유지하는 시간. src-tauri/src/pet/model/config.rs 의 SimConfig 기본값과 같다.
 // 그림의 칸 수나 fps를 바꾸면 이 값들과 SimConfig를 함께 고친다.
-// 잔동작은 fidget_seconds 동안, 찔려서 뛰는 동작은 poked_seconds 동안 유지한다.
+// 잔동작은 fidget_seconds 동안, 찔려서 뛰는 동작은 poked_seconds 동안, 웅크리기와 착지는 crouch_seconds, land_seconds 동안 유지한다.
 const FIDGET_POSES = ["look", "sniff", "groom"] as const;
 const FIDGET_SECONDS = 4;
-const POKED_SECONDS = 3.25;
+const ONE_SHOT_SECONDS: [PetPose, number][] = [
+    ["poked", 3.25],
+    ["crouch", 0.75],
+    ["land", 0.75],
+];
 // 앉거나 누워 쉬는 시간은 lounge_time.min 이상이다. 앉거나 눕는 intro가 이보다 충분히 짧아야 한다.
 const LOUNGE_POSES = ["doze", "sleep", "roll"] as const;
 const LOUNGE_MIN_SECONDS = 8;
@@ -124,9 +128,11 @@ describe("parseManifest", () => {
 
     it("draws the fidget, lounge and poked poses like idle when the art has none", () => {
         const manifest = parseManifest(VALID);
-        for (const pose of [...FIDGET_POSES, ...LOUNGE_POSES, "poked" as const]) {
+        for (const pose of [...FIDGET_POSES, ...LOUNGE_POSES, "poked", "crouch", "land"] as const) {
             expect(manifest.poses[pose]).toEqual(manifest.poses.idle);
         }
+        expect(manifest.poses.jump).toEqual(manifest.poses.fall);
+        expect(manifest.poses.run).toEqual(manifest.poses.walk);
         const poses = { ...VALID.poses, sniff: { sheet: "main", frames: [4, 5], fps: 4 } };
         expect(parseManifest({ ...VALID, poses }).poses.sniff).toMatchObject({ frames: [4, 5] });
     });
@@ -179,7 +185,7 @@ describe("bundled sprites", () => {
     });
 
     it("play each one-shot move exactly as long as the simulation holds it", () => {
-        const expected: [PetPose, number][] = [...FIDGET_POSES.map((pose): [PetPose, number] => [pose, FIDGET_SECONDS]), ["poked", POKED_SECONDS]];
+        const expected: [PetPose, number][] = [...FIDGET_POSES.map((pose): [PetPose, number] => [pose, FIDGET_SECONDS]), ...ONE_SHOT_SECONDS];
         for (const [pose, length] of expected) {
             const animation = manifest.poses[pose];
             const seconds = (animation.intro.length + animation.frames.length) / (animation.fps ?? Number.NaN);

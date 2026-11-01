@@ -34,6 +34,9 @@ const POSE_STRETCH: Record<PetPose, number> = {
     roll: 0.7,
     poked: 1.15,
     run: 1,
+    crouch: 0.85,
+    jump: 1.15,
+    land: 0.85,
 };
 
 // 걸음에 맞춰 몸이 위아래로 흔들리는 자세.

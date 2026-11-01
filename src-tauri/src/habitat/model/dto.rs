@@ -38,6 +38,12 @@ pub enum Pose {
     Roll,
     /// 클릭에 놀라 제자리에서 뛰어오르기.
     Poked,
+    /// 더 높은 발판으로 뛰어오르기 전에 웅크리기.
+    Crouch,
+    /// 공중에서 솟아오르는 중. 내려오는 중은 Fall이다.
+    Jump,
+    /// 착지하며 움츠렸다가 일어서기.
+    Land,
 }
 
 /// 무늬. 프론트엔드 types/overlay.ts 의 CoatPattern과 이름이 같아야 한다.

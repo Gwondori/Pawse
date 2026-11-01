@@ -3,7 +3,7 @@
 use crate::pet::model::coat::Coat;
 use crate::world::model::dto::SurfaceKey;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Behavior {
     Idle,
     Walk,
@@ -19,6 +19,17 @@ pub enum Behavior {
     Outro(Outro),
     /// 클릭(찔림)에 놀라 제자리에서 뛰어올랐다가 내려온다.
     Poked,
+    /// 더 높은 발판으로 뛰어오르려고 웅크린다. 끝나면 정해 둔 속도로 뛰어오른다.
+    Crouch(Launch),
+    /// 떨어지거나 뛰어내린 뒤 착지하며 움츠렸다가 일어선다.
+    Land,
+}
+
+/// 뛰어오르는 순간의 속도(point/s). vy가 음수면 위로 향한다.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Launch {
+    pub vx: f64,
+    pub vy: f64,
 }
 
 /// 앉거나 누워 쉬는 방법.
@@ -117,6 +128,7 @@ impl Pet {
         matches!(self.footing, Footing::Grounded { .. })
     }
 
+    #[cfg(test)]
     pub fn is_airborne(&self) -> bool {
         matches!(self.footing, Footing::Airborne { .. })
     }

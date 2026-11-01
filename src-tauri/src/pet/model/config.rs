@@ -40,6 +40,18 @@ pub struct SimConfig {
     pub run_cycle_seconds: f64,
     /// 가장자리에서 뛰어내릴 때 위로 튀어 오르는 속도.
     pub hop_speed: f64,
+    /// 다음 행동을 고를 때 옆에 뛰어오를 만한 더 높은 발판이 있으면 뛰어오를 확률.
+    pub jump_chance: f64,
+    /// 뛰어오를 발판의 높이 범위(발에서 위로, point). 너무 낮으면 뛸 필요가 없고, 너무 높으면 닿지 않는다.
+    pub jump_min_rise: f64,
+    pub jump_max_rise: f64,
+    /// 뛰어오를 수 있는 가로 거리(point).
+    pub jump_reach: f64,
+    /// 뛰어오를 때 착지할 발판보다 이만큼 더 높이 솟는다(point).
+    pub jump_clearance: f64,
+    /// 뛰어오르기 전 웅크리는 시간과 착지 뒤 움츠렸다 일어서는 시간(초). sprite.json crouch, land의 칸 수 / fps로 맞춘다.
+    pub crouch_seconds: f64,
+    pub land_seconds: f64,
     /// 화면에 그리는 몸 가로폭(point).
     /// 그림이 흐려지지 않으려면 에셋의 몸 가로폭(px)이 이 값 x 화면 배율(레티나 2) 이상이어야 한다.
     pub body_size: f64,
@@ -101,6 +113,14 @@ impl Default for SimConfig {
             run_stride_ratio: 7.2,
             run_cycle_seconds: 2.0,
             hop_speed: 260.0,
+            jump_chance: 0.3,
+            jump_min_rise: 20.0,
+            jump_max_rise: 180.0,
+            jump_reach: 160.0,
+            jump_clearance: 24.0,
+            // 토끼 점프 그림(jump-cycle) 웅크리기 2~7번 6칸, 착지 18~23번 6칸 / 8fps.
+            crouch_seconds: 0.75,
+            land_seconds: 0.75,
             body_size: 80.0,
             idle_time: SecondsRange { min: 1.5, max: 5.0 },
             walk_time: SecondsRange { min: 2.0, max: 6.0 },

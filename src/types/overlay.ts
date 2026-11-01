@@ -6,7 +6,8 @@
 // look, sniff, groom은 쉬는 동안 하는 잔동작(둘러보기, 킁킁거리기, 귀 닦기)이다.
 // doze, sleep, roll은 앉거나 누워 오래 쉬는 자세(졸기, 엎드려 자기, 뒹굴기)이다.
 // poked는 클릭에 놀라 제자리에서 뛰어오르는 자세이다.
-export type PetPose = "idle" | "walk" | "run" | "fall" | "held" | "petted" | "look" | "sniff" | "groom" | "doze" | "sleep" | "roll" | "poked";
+// crouch는 더 높은 발판으로 뛰기 전에 웅크리기, jump는 공중에서 솟아오르는 중(내려오는 중은 fall), land는 착지하며 움츠렸다 일어서기이다.
+export type PetPose = "idle" | "walk" | "run" | "fall" | "held" | "petted" | "look" | "sniff" | "groom" | "doze" | "sleep" | "roll" | "poked" | "crouch" | "jump" | "land";
 
 // 무늬. 대체 그래픽이 흰 부분을 그릴 때 쓴다.
 export type CoatPattern = "solid" | "dutch" | "broken";

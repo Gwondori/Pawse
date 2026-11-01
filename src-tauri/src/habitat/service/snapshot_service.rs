@@ -3,7 +3,7 @@
 use crate::habitat::model::dto::{OverlaySnapshot, PatternView, Pose, PetView, SurfaceKind, SurfaceView};
 use crate::pet::model::coat::CoatPattern;
 use crate::pet::model::config::SimConfig;
-use crate::pet::model::pet::{Behavior, Fidget, Lounge, Outro, Pet};
+use crate::pet::model::pet::{Behavior, Fidget, Footing, Lounge, Outro, Pet};
 use crate::pet::service::lifecycle_service;
 use crate::utils::geometry::{Rect, Span};
 use crate::world::model::dto::{MonitorArea, Surface, SurfaceKey};
@@ -29,17 +29,13 @@ fn pet_view(pet: &Pet, origin: &Rect, config: &SimConfig) -> Option<PetView> {
     {
         return None;
     }
-    let (pose, outro) = if pet.is_held()
+    let (pose, outro) = match pet.footing
     {
-        (Pose::Held, false)
-    }
-    else if pet.is_airborne()
-    {
-        (Pose::Fall, false)
-    }
-    else
-    {
-        behavior_pose(pet.behavior)
+        Footing::Held { .. } => (Pose::Held, false),
+        // 솟아오르는 중과 내려오는 중의 그림이 다르다.
+        Footing::Airborne { vy, .. } if vy < 0.0 => (Pose::Jump, false),
+        Footing::Airborne { .. } => (Pose::Fall, false),
+        Footing::Grounded { .. } => behavior_pose(pet.behavior),
     };
     Some(PetView {
         id: pet.id,
@@ -67,6 +63,8 @@ fn behavior_pose(behavior: Behavior) -> (Pose, bool) {
         Behavior::Outro(Outro::Petted) => (Pose::Petted, true),
         Behavior::Outro(Outro::Lounge(lounge)) => (lounge_pose(lounge), true),
         Behavior::Poked => (Pose::Poked, false),
+        Behavior::Crouch(_) => (Pose::Crouch, false),
+        Behavior::Land => (Pose::Land, false),
     }
 }
 
@@ -121,7 +119,7 @@ fn surface_views(surface: &Surface, origin: &Rect) -> Vec<SurfaceView> {
 mod tests {
     use super::*;
     use crate::pet::model::coat::{Coat, CoatPattern, FurColor};
-    use crate::pet::model::pet::{Facing, Footing};
+    use crate::pet::model::pet::{Facing, Launch};
 
     fn second_monitor() -> MonitorArea {
         MonitorArea { index: 1, bounds: Rect::new(1000.0, 0.0, 800.0, 600.0), work: Rect::new(1000.0, 0.0, 800.0, 600.0) }
@@ -172,6 +170,21 @@ mod tests {
         pet.footing = Footing::Airborne { vx: 0.0, vy: 100.0 };
         let snapshot = build(&[pet], &[], &second_monitor(), &SimConfig::default(), false);
         assert_eq!(snapshot.pets[0].pose, Pose::Fall);
+    }
+
+    #[test]
+    fn jumping_pet_shows_rising_and_falling_poses_around_the_leap() {
+        let mut pet = pet_at(1100.0, 500.0);
+        pet.behavior = Behavior::Crouch(Launch { vx: 100.0, vy: -600.0 });
+        let pose = |pet: &Pet| build(std::slice::from_ref(pet), &[], &second_monitor(), &SimConfig::default(), false).pets[0].pose;
+        assert_eq!(pose(&pet), Pose::Crouch);
+        pet.footing = Footing::Airborne { vx: 100.0, vy: -600.0 };
+        assert_eq!(pose(&pet), Pose::Jump);
+        pet.footing = Footing::Airborne { vx: 100.0, vy: 0.0 };
+        assert_eq!(pose(&pet), Pose::Fall);
+        pet.footing = Footing::Grounded { surface: SurfaceKey::Ground(1) };
+        pet.behavior = Behavior::Land;
+        assert_eq!(pose(&pet), Pose::Land);
     }
 
     #[test]

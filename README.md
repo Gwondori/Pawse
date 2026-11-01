@@ -12,7 +12,8 @@ picked up with the mouse.
   bottom of each screen. Parts of an edge hidden behind another window do not
   count. Pets walk behind the Dock to get from one side to the other.
 - **Moving** — pets mostly walk, and now and then dash off at a hop for a
-  second or so.
+  second or so. A pet next to a higher window edge sometimes crouches and
+  jumps up onto it, and every landing ends with a little crouch.
 - **Resting** — between walks a pet stands still, or does something on the
   spot: looks around, sniffs the air or cleans an ear. Now and then it settles
   in for a while instead: it sits down and dozes off, lies down to sleep, or

@@ -31,7 +31,7 @@
 | `sheets` | 시트 이름 → `{ url, columns, rows, cellWidth, cellHeight, anchorX, anchorY }`. 이미지 크기는 칸 크기 × 칸 수와 같아야 한다 |
 | `cellWidth`, `cellHeight` | 칸 하나의 크기(px). 시트에 적지 않으면 최상위 값을 쓴다 |
 | `anchorX`, `anchorY` | 칸 안에서 발 중앙의 위치(px). 시트에 적지 않으면 최상위 값을 쓴다 |
-| `poses` | 자세 → 애니메이션. `idle`, `walk`, `fall`, `held`는 반드시 있어야 한다. `run`(깡충깡충 달리기)은 없으면 `walk`로 그린다. `petted`(커서가 몸 위에 머물러 쓰다듬어지는 중), 잔동작 `look`(둘러보기), `sniff`(킁킁거리기), `groom`(귀 닦기), 앉거나 누워 쉬는 `doze`(앉아 졸기), `sleep`(엎드려 자기), `roll`(배를 보이고 뒹굴기), 클릭에 놀라 뛰는 `poked`는 없으면 `idle`로 그린다 |
+| `poses` | 자세 → 애니메이션. `idle`, `walk`, `fall`, `held`는 반드시 있어야 한다. `run`(깡충깡충 달리기)은 없으면 `walk`로, `jump`(공중에서 솟아오르는 중)는 없으면 `fall`로 그린다. `crouch`(뛰기 전 웅크리기)와 `land`(착지)는 없으면 `idle`로 그린다. `petted`(커서가 몸 위에 머물러 쓰다듬어지는 중), 잔동작 `look`(둘러보기), `sniff`(킁킁거리기), `groom`(귀 닦기), 앉거나 누워 쉬는 `doze`(앉아 졸기), `sleep`(엎드려 자기), `roll`(배를 보이고 뒹굴기), 클릭에 놀라 뛰는 `poked`는 없으면 `idle`로 그린다 |
 
 애니메이션은 `{ sheet, intro, frames, outro, fps | stepRatio, anchorX, anchorY }` 이다.
 
@@ -57,6 +57,8 @@
   길이가 짧으면 동작이 한 바퀴 더 돌고, 길면 중간에 잘린다.
 - `poked`(클릭에 놀라 뛰기)도 서 있는 자세로 시작해 서 있는 자세로 끝나는 한 번 재생 동작이다. 길이를 `SimConfig::poked_seconds`에 맞춘다.
   제자리에서 뛰어오르는 칸은 칸 안에 뜬 높이 그대로 그리면 된다. 발 위치(anchor)는 바닥에 있는 칸 기준이다.
+- `crouch`와 `land`도 한 번 재생 동작이다. 길이를 `SimConfig::crouch_seconds`, `land_seconds`에 맞추고, 마지막 칸을 `frames`에 두어 그 칸에 머물게 한다.
+  `jump`와 `fall`은 공중에 있는 동안 그리므로, 발이 개체의 실제 위치(공중)에 오도록 `anchorY`를 칸의 가장 낮은 점으로 적는다.
 - 앉거나 눕는 자세(`doze`, `sleep`, `roll`)는 `intro`로 앉거나 눕고, `frames`를 반복하다가, `outro`로 일어난다.
   쉬는 시간은 8초 이상(`SimConfig::lounge_time`)이므로 `intro`는 그보다 충분히 짧게 한다.
 
@@ -74,6 +76,9 @@
 | `idle` | `idle-ear-twitch` | 0~31 (8fps, 귀를 쫑긋거리다 접었다 편다) |
 | `walk` | `locomotion-calm-walk` | 10~26 한 주기. 서 있는 자세에 가장 가까운 17번부터 시작한다 |
 | `run` | `locomotion-fast-sprint` | 1~16 한 주기. 바닥에 닿은 2번부터 시작한다. `stepRatio` 0.45(앞발이 닿은 다음 칸에 뒷발이 닿는 거리로 잼) |
+| `crouch` | `locomotion-jump-cycle` | 2~6 뒤 7에 머문다 (8fps, 0.75초) |
+| `jump` | `locomotion-jump-cycle` | 11~14 뒤 15에 머문다 (8fps). 뜬 높이가 비슷한 칸만 골라 가장 낮은 점의 평균을 발 위치(`anchorY` 249.38)로 적었다 |
+| `land` | `locomotion-jump-cycle` | 18~22 뒤 23에 머문다 (8fps, 0.75초) |
 | `fall` | `locomotion-jump-cycle` | 17 (뛰어내리는 자세). 가장 낮은 점을 발 위치로 적었다 |
 | `held` | `drag-and-drop` | 7~14 (8fps, 들려서 버둥거린다) |
 | `petted` | `happy-petting-reaction` | 1~5로 눈을 감고, 6~23을 반복한다. 끝날 때 26~29로 눈을 뜬다 (8fps) |

@@ -41,7 +41,27 @@ fn step_grounded(pet: &mut Pet, key: SurfaceKey, surfaces: &[Surface], config: &
     };
     pet.y = surface.y;
 
-    behavior_service::advance(pet, config, dt, rng);
+    // 웅크리기가 끝나면 정해 둔 속도로 뛰어오른다.
+    if let Behavior::Crouch(launch) = pet.behavior
+    {
+        pet.behavior_left -= dt;
+        if pet.behavior_left <= 0.0
+        {
+            pet.behavior = Behavior::Idle;
+            start_fall(pet, launch.vx, launch.vy);
+        }
+        return;
+    }
+
+    // 다음 행동을 새로 고르는 순간, 옆에 더 높은 발판이 있으면 가끔 그리로 뛰어오른다.
+    if behavior_service::advance(pet, config, dt, rng) && rng.gen_bool(config.jump_chance)
+    {
+        if let Some((target_x, target_y)) = find_jump_target(pet, surfaces, config)
+        {
+            behavior_service::crouch(pet, target_x, target_y, config);
+            return;
+        }
+    }
     let speed = match pet.behavior
     {
         Behavior::Walk => lifecycle_service::walk_speed(config),
@@ -81,7 +101,7 @@ fn step_airborne(pet: &mut Pet, vx: f64, vy: f64, surfaces: &[Surface], monitors
             pet.x = next_x;
             pet.y = surface.y;
             pet.footing = Footing::Grounded { surface: surface.key };
-            behavior_service::rest(pet, config, rng);
+            behavior_service::land(pet, config);
             return;
         }
     }
@@ -101,6 +121,21 @@ fn find_landing(surfaces: &[Surface], x: f64, from_y: f64, to_y: f64) -> Option<
         .iter()
         .filter(|surface| from_y <= surface.y && surface.y <= to_y && surface.span_at(x).is_some())
         .min_by(|a, b| a.y.total_cmp(&b.y))
+}
+
+/// 서 있는 자리에서 뛰어오를 만한 더 높은 발판 위의 착지점을 찾는다. 가장 가까운 곳을 고른다.
+/// 발판은 옆에 있어야 한다(지금 x가 그 구간 밖). 바로 위에 있는 발판으로 뛰면 창 앞면을 뚫고 오르는 것처럼 보인다.
+/// 착지점은 구간 끝에서 몸 절반만큼 안쪽이고, 몸이 올라설 만큼 넓은 구간만 고른다.
+fn find_jump_target(pet: &Pet, surfaces: &[Surface], config: &SimConfig) -> Option<(f64, f64)> {
+    let margin = config.body_size / 2.0;
+    surfaces
+        .iter()
+        .filter(|surface| surface.y <= pet.y - config.jump_min_rise && surface.y >= pet.y - config.jump_max_rise)
+        .flat_map(|surface| surface.spans.iter().map(move |span| (surface.y, span)))
+        .filter(|(_, span)| !span.contains(pet.x) && span.width() >= config.body_size)
+        .map(|(y, span)| (if span.end <= pet.x { span.end - margin } else { span.start + margin }, y))
+        .filter(|(x, _)| (x - pet.x).abs() <= config.jump_reach)
+        .min_by(|a, b| (a.0 - pet.x).abs().total_cmp(&(b.0 - pet.x).abs()))
 }
 
 /// 가장자리 너머 x 아래(같은 높이 포함)에 다른 발판이 있는지 확인한다. 없으면 뛰어내리지 않고 돌아선다.
@@ -288,6 +323,78 @@ mod tests {
         }
         assert!(left_window);
         assert_eq!(pet.y, 725.0);
+    }
+
+    fn ground() -> Surface {
+        Surface { key: SurfaceKey::Ground(0), y: 725.0, spans: vec![Span::new(0.0, 1000.0)] }
+    }
+
+    #[test]
+    fn jump_target_is_the_nearest_edge_of_a_higher_platform_beside_the_pet() {
+        let config = SimConfig::default();
+        let pet = pet_at(300.0, 725.0, Footing::Grounded { surface: SurfaceKey::Ground(0) });
+        let surfaces = [
+            ground(),
+            // 오른쪽 옆, 닿는 높이
+            window_surface(1, 600.0, Span::new(380.0, 700.0)),
+            // 왼쪽 옆이지만 더 멀다
+            window_surface(2, 620.0, Span::new(50.0, 160.0)),
+        ];
+        assert_eq!(find_jump_target(&pet, &surfaces, &config), Some((380.0 + config.body_size / 2.0, 600.0)));
+    }
+
+    #[test]
+    fn platforms_out_of_reach_overhead_or_too_narrow_are_not_targets() {
+        let config = SimConfig::default();
+        let pet = pet_at(300.0, 725.0, Footing::Grounded { surface: SurfaceKey::Ground(0) });
+        let rejected = [
+            // 너무 높다
+            window_surface(1, 725.0 - config.jump_max_rise - 10.0, Span::new(340.0, 600.0)),
+            // 너무 낮다(거의 같은 높이)
+            window_surface(2, 725.0 - config.jump_min_rise + 5.0, Span::new(340.0, 600.0)),
+            // 바로 위에 있다
+            window_surface(3, 650.0, Span::new(200.0, 600.0)),
+            // 너무 멀다
+            window_surface(4, 650.0, Span::new(300.0 + config.jump_reach + 10.0, 900.0)),
+            // 몸이 올라설 만큼 넓지 않다
+            window_surface(5, 650.0, Span::new(340.0, 340.0 + config.body_size - 1.0)),
+        ];
+        for surface in rejected
+        {
+            let surfaces = [ground(), surface.clone()];
+            assert_eq!(find_jump_target(&pet, &surfaces, &config), None, "{:?}", surface);
+        }
+    }
+
+    #[test]
+    fn crouching_pet_leaps_onto_the_higher_platform_and_lands() {
+        let config = SimConfig::default();
+        let mut rng = StdRng::seed_from_u64(3);
+        let surfaces = [ground(), window_surface(1, 600.0, Span::new(380.0, 700.0))];
+        let mut pet = pet_at(300.0, 725.0, Footing::Grounded { surface: SurfaceKey::Ground(0) });
+        let (target_x, target_y) = find_jump_target(&pet, &surfaces, &config).unwrap();
+        behavior_service::crouch(&mut pet, target_x, target_y, &config);
+
+        // 웅크리는 동안은 제자리에 있다.
+        for _ in 0..((config.crouch_seconds / DT) as usize - 1)
+        {
+            step(&mut pet, &surfaces, &[monitor()], &config, DT, &mut rng);
+            assert_eq!((pet.x, pet.is_grounded()), (300.0, true));
+        }
+        let mut rose = false;
+        for _ in 0..120
+        {
+            step(&mut pet, &surfaces, &[monitor()], &config, DT, &mut rng);
+            rose |= matches!(pet.footing, Footing::Airborne { vy, .. } if vy < 0.0);
+            if pet.is_grounded()
+            {
+                break;
+            }
+        }
+        assert!(rose);
+        assert_eq!(pet.footing, Footing::Grounded { surface: SurfaceKey::Window(1) });
+        assert!((pet.x - target_x).abs() < 5.0, "x={} target={}", pet.x, target_x);
+        assert_eq!(pet.behavior, Behavior::Land);
     }
 
     #[test]
