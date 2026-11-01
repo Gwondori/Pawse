@@ -36,6 +36,7 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 | `scripts/sprites/clean_sheets.py` | 원본 시트를 앱용으로 정리한다 |
 | `scripts/icons/make_app_icon.py` | 대기 자세 첫 칸으로 앱 아이콘 원본을 만든다 |
 | `docs/sprite-contract.md` | `sprite.json` 형식 |
+| `docs/release-notes/` | 릴리스 노트(영어, Gitea 릴리스 본문). 올릴 때 `npm run release -- --targets macos,windows --upload --notes-file docs/release-notes/v<버전>.md` |
 
 ## 실행과 검증
 
