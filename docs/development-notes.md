@@ -27,7 +27,8 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 |---|---|
 | `src-tauri/src/habitat/` | 루프, 오버레이 창, 트레이 메뉴, 커서 입력, 스냅샷 |
 | `src-tauri/src/pet/` | 펫 모델과 설정(`model/config.rs`의 `SimConfig`), 행동(`behavior_service`), 물리(`physics_service`), 무리 전체(`colony_service`) |
-| `src-tauri/src/world/` | 창·Dock·모니터에서 발판 만들기 |
+| `src-tauri/src/world/` | 창·Dock·모니터에서 발판 만들기. OS별 창 목록은 `adapter/macos.rs`, `adapter/windows.rs` |
+| `src-tauri/src/*/adapter/` | OS 입출력. macOS(`macos*.rs`), Windows(`windows*.rs`), 그 밖의 플랫폼은 빈 구현(`noop.rs`) |
 | `src/lib/overlay/` | 보간, 스프라이트 설정 해석, 그리기, 에셋이 없을 때 쓰는 대체 그림 |
 | `src/types/overlay.ts` | 스냅샷 타입. `src-tauri/src/habitat/model/dto.rs`와 맞춰야 한다 |
 | `public/sprites/` | 앱이 읽는 그림. `sprite.json`이 자세와 그림을 잇는다 |
@@ -45,7 +46,8 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 ## 사용자와 정한 원칙
 
 - Windows도 함께 생각하고 개발한다. 회사(Windows 10/11)에서도 쓸 앱이다(2026-11-01). macOS 전용 기능을 넣을 때 Windows에서 어떻게 할지(또는 필요 없는 이유)를 같이 정하고,
-  `cargo check --target x86_64-pc-windows-gnu`로 Windows 컴파일을 확인한다. 지금 Windows는 창 목록·포인터 어댑터가 없다(다음 할 일 참고).
+  `cargo check --target x86_64-pc-windows-gnu --all-targets`로 Windows 컴파일을 확인한다(이 맥에 타깃이 설치돼 있다. 링크는 안 돼서 실행과 테스트는 Windows에서 한다).
+  회사 PC NAC 때문에 설치나 로그 쓰기가 막히면 그때 조치한다(사용자 결정, 2026-11-01).
 - 나중에 펫에 Claude를 넣을 구상이 있다(아직 구상 단계). 펫 행동을 밖에서 시킬 수 있는 구조를 막지 않는다.
 - 그림은 사용자가 만든다. 코드로 자세를 새로 그리거나 그림을 고쳐 그리지 않는다.
   처음에 코드로 만든 엎드리기·잠자기 그림은 사용자 판단으로 모두 되돌렸다.
@@ -200,6 +202,14 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
     오버레이를 만든 뒤 비공개 메서드 `_setPreventsActivation:`(비활성화 패널이 쓰는 것)을 부른다(`overlay_window.rs`).
     tauri-nspanel처럼 창 클래스를 NSPanel로 바꿔치기하는 방법은 tao 내부 상태를 건드려 쓰지 않았다. 메서드가 없는 macOS에서는 경고만 남긴다.
   - Windows: tao가 `focusable(false)`인 창에 `WS_EX_NOACTIVATE`를 붙이고 `focused(false)`면 활성화하지 않고 띄워서 따로 할 일이 없다(실기 확인 전).
+- Windows 좌표: Win32는 물리 px를 준다. 시뮬레이션 좌표는 모니터마다 "물리 위치 ÷ 그 모니터 배율"이므로(`monitor_source.rs`),
+  창 테두리와 커서도 그 점이 속한 모니터의 배율로 나눈다(`world/model/dto.rs`의 `physical_to_logical`, `physical_rect_to_logical`).
+  창은 윗변 가운데가 속한 모니터 배율을 쓴다. 배율이 다른 모니터가 붙어 있으면 이 좌표계에서 모니터 사이가 벌어지거나 겹친다(같은 배율이면 문제없다).
+  오버레이 창은 논리 위치로 놓으면 배율이 다른 보조 모니터에서 어긋날 수 있어, 만든 뒤 물리 위치·크기로 다시 놓고 배율이 바뀔 때마다 다시 맞춘다.
+- Windows 창 목록에서 빼는 것: 보이지 않거나 최소화된 창, 자기 프로세스, 도구 창(`WS_EX_TOOLWINDOW`), 클릭이 통과하는 창(`WS_EX_TRANSPARENT`, 다른 앱의 오버레이),
+  다른 가상 데스크톱이나 시스템이 숨긴 창(`DWMWA_CLOAKED`), 바탕화면(`Progman`, `WorkerW`)과 작업 표시줄. 테두리는 그림자를 뺀 `DWMWA_EXTENDED_FRAME_BOUNDS`다.
+  작업 표시줄은 작업 영역 밖이라 바닥(작업 영역 아랫변)이 곧 작업 표시줄 윗변이고, Dock 같은 별도 발판은 없다.
+- Windows 커서: `GetCursorPos`와 `GetAsyncKeyState`. `GetAsyncKeyState`는 물리 버튼을 보므로 마우스 좌우를 바꾼 설정(`SM_SWAPBUTTON`)이면 오른쪽 버튼을 본다.
 - 모든 착지(뛰어내리기, 놓기, 처음 떨어지기 포함)에 착지 동작(`land`)을 넣었다. 끝나면 마무리 동작처럼 잠깐 선다.
 - 공중 자세는 솟는 중(`jump`)과 내려오는 중(`fall`)으로 나눴다. 모서리에서 뛰어내릴 때도 잠깐 `jump`가 보인다.
 - 커서가 가까이 오면 그냥 서 있거나 걷던 펫만 커서 쪽으로 돌아 킁킁거린다(다른 동작 중이면 무시). 쉬는 중의 킁킁과 같은 행동
@@ -211,7 +221,9 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
   발판 끝에서 뛰어내리기와 돌아서기, 더 높은 발판(Dock, 옆 창)으로 뛰어오르기, 떨어지기와 착지, 들어 옮기기,
   머리를 왔다 갔다 쓰다듬기와 끝날 때 눈 뜨기, 클릭하면 놀라 뛰기, 커서를 올려 두거나 가까이 대면 킁킁거리기,
   트레이 메뉴(토끼 데려오기, 발판 표시, 로그 뷰어, 종료).
-- 테스트: Rust 86개, 프런트엔드 74개가 통과한다.
+- 플랫폼: macOS에서 쓰는 중이다. Windows는 창 목록·커서 어댑터를 넣었고 컴파일까지만 확인했다(실기 확인 전). Linux는 창 목록·커서가 없어 바닥만 걷는다.
+  Windows에서는 오버레이가 처음 가상 데스크톱에만 있다(tao에 모든 데스크톱에 보이기가 없다).
+- 테스트: Rust 89개, 프런트엔드 74개가 통과한다.
 - 토끼 시트 14개를 모두 쓴다(`interact/sniff-idle-motion`은 `idle/`의 것과 같은 파일이라 `idle/` 쪽을 쓴다).
 - 실제 앱에서 사용자가 확인한 것(2026-11-01): 달리기(288pt/s, 1.5~3초)가 잘 뛴다. 졸기·잠·뒹굴기에서 일어나기가 자연스럽다.
   누운 그림의 발 위치는 티 나지 않는다. 클릭과 끌기 구분(4pt, 0.25초)이 잘 된다.
@@ -226,12 +238,11 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 1. 실제 앱에서 눈으로 확인하고 수치를 다듬는다. 시트는 모두 행동으로 연결했다(사용자의 처음 목표: "동작을 여러 개 두어 자연스럽게").
    위 "현재 상태"의 확인하지 못한 목록을 본다. 수치는 대부분 `SimConfig`에 있고, 그림 길이와 묶인 값은 테스트가 짝을 검사한다.
    - (선택) 잡을 때 들리는 칸(drag-and-drop 2~6)과 놓은 뒤 내려오는 칸(18~27)은 아직 쓰지 않는다.
-2. Windows 지원(회사에서 쓴다). 어댑터 인터페이스(`WindowSource`, `DockSource`, `PointerSource`)에 Windows 구현을 넣는다. 지금은 noop이라 바닥만 걷고 잡을 수 없다.
-   - 창 목록: `EnumWindows`(앞에서 뒤 순서), 보이는 창만, `DWMWA_CLOAKED`(다른 가상 데스크톱, 숨은 UWP) 제외, 테두리는 그림자를 뺀 `DWMWA_EXTENDED_FRAME_BOUNDS`, 자기 프로세스와 도구 창 제외.
-   - 포인터: `GetCursorPos`, `GetAsyncKeyState(VK_LBUTTON)`. 마우스 좌우가 바뀐 설정(`SM_SWAPBUTTON`)도 본다.
-   - 좌표: Win32는 물리 px, 오버레이는 논리 px다. 모니터마다 배율이 다를 수 있어 어디서 바꿀지 정해야 한다.
-   - 작업 표시줄: macOS가 아니면 바닥이 작업 영역 아랫변(`ground_at_screen_bottom` false)이라 작업 표시줄 윗변이 곧 바닥이다. Dock 같은 별도 발판은 없어도 될 수 있다.
-   - 확인: 포커스(`WS_EX_NOACTIVATE`), 투명 창 클릭 통과, 회사 PC NAC(설치 위치와 로그 경로가 `Temp\Home` 밖이면 막힐 수 있다).
+2. Windows 실기 확인(회사에서 쓴다). 어댑터는 넣었고 컴파일까지만 확인했다. 빌드는 `npm run release -- --targets windows`(맥에서 교차 빌드) 또는 Windows에서 `npm run tauri dev`.
+   - 펫이 창 윗변과 작업 표시줄 위에 서는지, 발판 표시(트레이)로 선이 창 테두리와 맞는지. 엉뚱한 투명 창이 발판이나 가림막이 되지 않는지.
+   - 잡기, 클릭, 쓰다듬기, 킁킁. 펫을 누를 때 쓰던 창의 포커스가 남는지(`WS_EX_NOACTIVATE`), 펫이 없는 곳은 클릭이 아래 창으로 가는지.
+   - 배율이 다른 모니터를 함께 쓸 때 오버레이 위치와 펫 위치.
+   - 회사 PC NAC: 설치나 로그 쓰기(`%LOCALAPPDATA%` 아래)가 막히면 그때 조치한다.
 3. 정리
    - 강아지 파일 `public/sprites/idle.png`, `run.png`(빌드에 약 290KB)는 사용자가 나중에 강아지를 추가할 때 참고하려고 그대로 둔다(2026-11-01 결정).
      옮기거나 지우지 않는다. `public/sprites/puppy/`도 사용자가 만든 빈 폴더다.

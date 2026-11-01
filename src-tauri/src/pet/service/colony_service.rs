@@ -212,7 +212,7 @@ mod tests {
     use crate::world::service::surface_service;
 
     fn monitors() -> Vec<MonitorArea> {
-        vec![MonitorArea { index: 0, bounds: Rect::new(0.0, 0.0, 1000.0, 800.0), work: Rect::new(0.0, 25.0, 1000.0, 700.0) }]
+        vec![MonitorArea { index: 0, bounds: Rect::new(0.0, 0.0, 1000.0, 800.0), work: Rect::new(0.0, 25.0, 1000.0, 700.0), scale: 1.0 }]
     }
 
     fn colony(population: usize) -> Colony {

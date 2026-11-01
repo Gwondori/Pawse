@@ -122,7 +122,7 @@ mod tests {
     use crate::pet::model::pet::{Facing, Launch};
 
     fn second_monitor() -> MonitorArea {
-        MonitorArea { index: 1, bounds: Rect::new(1000.0, 0.0, 800.0, 600.0), work: Rect::new(1000.0, 0.0, 800.0, 600.0) }
+        MonitorArea { index: 1, bounds: Rect::new(1000.0, 0.0, 800.0, 600.0), work: Rect::new(1000.0, 0.0, 800.0, 600.0), scale: 1.0 }
     }
 
     fn pet_at(x: f64, y: f64) -> Pet {

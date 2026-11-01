@@ -41,3 +41,7 @@ oslog = "0.2"
 core-graphics = "0.25"
 core-foundation = "0.10"
 objc2 = "0.6"
+
+# Windows: 창 목록(EnumWindows, DWM 창 테두리)과 커서(GetCursorPos, GetAsyncKeyState). muda/tray-icon과 같은 버전을 쓴다.
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }

@@ -216,7 +216,7 @@ mod tests {
     const DT: f64 = 1.0 / 60.0;
 
     fn monitor() -> MonitorArea {
-        MonitorArea { index: 0, bounds: Rect::new(0.0, 0.0, 1000.0, 800.0), work: Rect::new(0.0, 25.0, 1000.0, 700.0) }
+        MonitorArea { index: 0, bounds: Rect::new(0.0, 0.0, 1000.0, 800.0), work: Rect::new(0.0, 25.0, 1000.0, 700.0), scale: 1.0 }
     }
 
     fn pet_at(x: f64, y: f64, footing: Footing) -> Pet {

@@ -35,9 +35,33 @@ pub fn open_overlays(app: &AppHandle, monitors: &[MonitorArea]) -> tauri::Result
         window.set_ignore_cursor_events(true)?;
         #[cfg(target_os = "macos")]
         prevent_activation(&window);
+        #[cfg(target_os = "windows")]
+        cover_monitor_physically(&window, monitor)?;
         overlays.push(OverlayBinding { label, monitor: monitor.clone() });
     }
     Ok(overlays)
+}
+
+/// Windows: 오버레이를 모니터의 물리 px 영역에 정확히 맞춘다.
+/// 빌더에 준 논리 위치는 창마다 한 배율로 물리 px로 바뀌어서, 배율이 다른 보조 모니터에서는 엉뚱한 곳에 놓일 수 있다.
+/// 창이 배율이 다른 모니터로 옮겨지면 Windows가 배율에 맞춰 창 크기를 바꾸므로, 배율이 바뀔 때마다 다시 맞춘다.
+#[cfg(target_os = "windows")]
+fn cover_monitor_physically(window: &tauri::WebviewWindow, monitor: &MonitorArea) -> tauri::Result<()> {
+    use tauri::{PhysicalPosition, PhysicalSize, WindowEvent};
+
+    let area = monitor.physical_bounds();
+    let position = PhysicalPosition::new(area.x.round() as i32, area.y.round() as i32);
+    let size = PhysicalSize::new(area.width.round() as u32, area.height.round() as u32);
+    let target = window.clone();
+    window.on_window_event(move |event| {
+        if let WindowEvent::ScaleFactorChanged { .. } = event
+        {
+            let _ = target.set_position(position);
+            let _ = target.set_size(size);
+        }
+    });
+    window.set_position(position)?;
+    window.set_size(size)
 }
 
 /// macOS: 오버레이를 클릭하거나 끌어도 앱이 활성화되지 않게 한다. 쓰던 창의 키보드 포커스가 남는다.

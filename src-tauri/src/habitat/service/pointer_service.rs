@@ -137,7 +137,7 @@ mod tests {
 
     fn monitor(index: usize, x: f64) -> MonitorArea {
         let bounds = Rect::new(x, 0.0, 1000.0, 800.0);
-        MonitorArea { index, bounds, work: Rect::new(x, 25.0, 1000.0, 700.0) }
+        MonitorArea { index, bounds, work: Rect::new(x, 25.0, 1000.0, 700.0), scale: 1.0 }
     }
 
     /// 펫 한 마리가 바닥에 내려앉은 무리와, 그 펫의 몸 위 한 점을 반환한다.

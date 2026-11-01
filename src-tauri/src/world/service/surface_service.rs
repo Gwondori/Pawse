@@ -86,7 +86,7 @@ mod tests {
     use crate::utils::geometry::Rect;
 
     fn monitor() -> MonitorArea {
-        MonitorArea { index: 0, bounds: Rect::new(0.0, 0.0, 1000.0, 800.0), work: Rect::new(0.0, 25.0, 1000.0, 700.0) }
+        MonitorArea { index: 0, bounds: Rect::new(0.0, 0.0, 1000.0, 800.0), work: Rect::new(0.0, 25.0, 1000.0, 700.0), scale: 1.0 }
     }
 
     fn window(id: u64, x: f64, y: f64, width: f64, height: f64) -> WindowInfo {

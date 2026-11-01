@@ -52,7 +52,10 @@ npm run tauri dev
   but everything else works.
 - **No Screen Recording permission** — window positions and sizes are read
   without it, and window titles are never read.
-- **macOS only for now** — on Windows and Linux there is no window or mouse
+- **macOS and Windows** — on Windows the ground is the top of the taskbar
+  (there is no Dock to stand on), and pets stay on the virtual desktop they
+  started on. Windows support for windows and the mouse is new and has not
+  been tried on a real machine yet. On Linux there is no window or mouse
   support yet, so pets only walk along the bottom of the screen.
 
 ## Development
