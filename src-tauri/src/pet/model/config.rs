@@ -124,7 +124,7 @@ impl Default for SimConfig {
             body_size: 80.0,
             idle_time: SecondsRange { min: 1.5, max: 5.0 },
             walk_time: SecondsRange { min: 2.0, max: 6.0 },
-            run_time: SecondsRange { min: 0.6, max: 1.6 },
+            run_time: SecondsRange { min: 1.5, max: 3.0 },
             walk_chance: 0.6,
             run_chance: 0.15,
             turn_chance: 0.5,
