@@ -45,6 +45,8 @@ npm run tauri dev
 
 ## Development
 
+- Start with [docs/development-notes.md](docs/development-notes.md): current
+  state, decisions, code map and the next steps (in Korean).
 - Tests: `npm test` (frontend) and `npm run test:rust` (simulation).
 - Recommended IDE: [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
 

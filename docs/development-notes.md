@@ -1,0 +1,166 @@
+# 개발 노트
+
+작업을 이어서 할 때 가장 먼저 읽는 문서다. 지금 상태, 사용자와 정한 원칙, 다음 할 일을 적는다.
+작업을 마치면 "현재 상태"와 "다음 할 일"을 고친다.
+
+기준일: 2026-11-01
+
+## 한눈에 보기
+
+macOS용 데스크톱 펫이다. 모니터마다 투명한 오버레이 창을 하나씩 띄우고 그 위에 토끼를 그린다.
+토끼는 창 윗변, Dock 윗변, 화면 아랫변을 발판 삼아 걷고, 떨어지고, 마우스로 들어 옮길 수 있다.
+
+```
+Rust 루프 (16ms마다, habitat/service/runner.rs)
+  창 목록(33ms)·Dock(500ms)·커서 읽기 → 발판 계산 (world/)
+  → 커서 처리: 잡기/놓기, 쓰다듬기용 커서 위치 (habitat/service/pointer_service.rs)
+  → 무리 진행: 쓰다듬기 판정, 개체마다 행동과 물리 (pet/)
+  → 모니터별 스냅샷(위치, 자세) → Channel
+오버레이 (src/pages/Overlay.tsx)
+  → 스냅샷 사이 보간과 방향 전환 (lib/overlay/motion.ts)
+  → 스프라이트로 그리기 (lib/overlay/spriteStage.ts, 설정 해석은 spriteManifest.ts)
+```
+
+## 코드 지도
+
+| 위치 | 하는 일 |
+|---|---|
+| `src-tauri/src/habitat/` | 루프, 오버레이 창, 트레이 메뉴, 커서 입력, 스냅샷 |
+| `src-tauri/src/pet/` | 펫 모델과 설정(`model/config.rs`의 `SimConfig`), 행동(`behavior_service`), 물리(`physics_service`), 무리 전체(`colony_service`) |
+| `src-tauri/src/world/` | 창·Dock·모니터에서 발판 만들기 |
+| `src/lib/overlay/` | 보간, 스프라이트 설정 해석, 그리기, 에셋이 없을 때 쓰는 대체 그림 |
+| `src/types/overlay.ts` | 스냅샷 타입. `src-tauri/src/habitat/model/dto.rs`와 맞춰야 한다 |
+| `public/sprites/` | 앱이 읽는 그림. `sprite.json`이 자세와 그림을 잇는다 |
+| `assets/sprites/rabit/` | 토끼 원본 시트. 빌드에 들어가지 않는다 |
+| `scripts/sprites/clean_sheets.py` | 원본 시트를 앱용으로 정리한다 |
+| `docs/sprite-contract.md` | `sprite.json` 형식 |
+
+## 실행과 검증
+
+- 실행: `npm install` 후 `npm run tauri dev`
+- 타입 검사: `npx tsc --noEmit -p .`
+- 테스트: `npm test` (프런트엔드, vitest), `npm run test:rust` (시뮬레이션, cargo test)
+- 스프라이트 정리: `python3 scripts/sprites/clean_sheets.py` (numpy, scipy, Pillow 필요). 결과를 스스로 검증하고, 틀리면 실패로 끝난다.
+
+## 사용자와 정한 원칙
+
+- 그림은 사용자가 만든다. 코드로 자세를 새로 그리거나 그림을 고쳐 그리지 않는다.
+  처음에 코드로 만든 엎드리기·잠자기 그림은 사용자 판단으로 모두 되돌렸다.
+  정리는 기계적인 작업만 한다: 색 맞추기, 배경 잔여물 지우기, 정수 픽셀 단위 이동, 여백 자르기.
+- `assets/sprites/`의 원본은 고치지도, 옮기지도, 정리하지도 않는다. zip, 중복 파일(sniff), `.DS_Store`도 일부러 둔 것이다.
+- 용량을 줄일 때도 무손실만 쓴다. 손실 압축(pngquant 등)은 그림이 상해서 쓰지 않았다.
+- `public/`의 파일은 전부 빌드에 들어간다. 앱이 읽지 않는 파일은 `public/` 밖에 둔다.
+- 작업을 마치면 관련 문서(이 문서, `README.md`, `docs/sprite-contract.md`)를 함께 고친다.
+
+## 코드 스타일과 함정
+
+- Rust는 제어문(if, match, for 등)의 여는 중괄호를 다음 줄에 쓰고, 줄 길이를 자르지 않는다.
+  rustfmt 설정이 없고, 안정판 rustfmt로는 이 모양을 만들 수 없다.
+  에디터의 저장 시 자동 포맷이 켜져 있으면 파일 전체가 rustfmt 기본 모양으로 바뀐다. Rust 파일은 자동 포맷 없이 고친다.
+- 주석과 문서는 한국어, 커밋 메시지는 영어 conventional commits(`feat:`, `fix:`, `refactor:`, `docs:`, `chore:`, `perf:`).
+- Rust 테스트는 각 파일 안의 `mod tests`에 둔다.
+- TS는 `lib: ES2020`이라 `Object.hasOwn`, `Array.prototype.at` 같은 API를 쓰지 않는다.
+- vitest 환경(happy-dom)에서는 `import.meta.url`이 파일 URL이 아니다. 테스트에서 파일을 읽을 때는 `__dirname`을 기준으로 한다.
+- 프로젝트는 외장 디스크(`/Volumes/Storage-01`)에 있다. 작업 중 디스크가 분리된 적이 있으니, "Device not configured" 같은 오류가 나면 마운트부터 확인한다.
+- docker 컨테이너 빌드(`scripts/lib/docker.mjs`)는 프로젝트 전체를 tar로 보내서 `assets/`(약 39MB)도 함께 넘어간다. 결과물에는 영향이 없다.
+
+## 자세와 행동을 늘릴 때
+
+새 자세를 추가할 때 고칠 곳. 이름은 모두 같아야 한다.
+
+1. `src-tauri/src/habitat/model/dto.rs`의 `Pose`
+2. `src-tauri/src/habitat/service/snapshot_service.rs`의 행동 → 자세 변환
+3. `src/types/overlay.ts`의 `PetPose`
+4. `src/lib/overlay/spriteManifest.ts`의 필수 자세 목록, 또는 선택 자세와 그림이 없을 때 대신 쓸 자세
+5. `src/lib/overlay/fallbackRenderer.ts`의 `POSE_STRETCH`
+6. `public/sprites/sprite.json`과 `docs/sprite-contract.md`
+
+새 행동은 `src-tauri/src/pet/model/pet.rs`의 `Behavior`에 추가한다. 언제 시작하고 끝나는지는 `behavior_service.rs`,
+움직임은 `physics_service.rs`, 수치는 `SimConfig`에 둔다. 커서에 반응하는 행동은 `colony_service.rs`의 `update_petting`을 참고한다.
+
+## 토끼 그림
+
+- 생성기 시트: 4096×2048, 512px 칸 8×4 = 32칸, 8fps. zip 안 `manifest.json`에 fps가 있다.
+- 생성기의 버릇 (정리 스크립트가 고친다)
+  - 0번 칸은 모든 시트에 공통인 서 있는 자세이고 순백이다. 1~31번은 분홍빛이 돈다 → 0번 색에 맞춘다.
+  - 크로마키 초록이 귀·다리·꼬리 사이에 남는다 → 지운다. sleep의 zzz(연한 초록)는 일부러 남긴다.
+  - 발이 바닥 아래로 파묻히거나(데굴 최대 25px) 뜬다 → 발 기준선에 맞춘다.
+  - 점프가 칸 안에서 뒤로 114px 밀린다 → 제자리로 옮긴다.
+- 정리 결과는 `public/sprites/rabit/`에 같은 폴더 구조로 생긴다. 함께 생기는 `sheets.json`에 시트마다 칸 크기·발 위치(anchor)·fps가,
+  칸마다 옮긴 거리(dx, dy)·상태(ground/air/held)·발 기준선에서 뜬 높이(lift)가 적힌다.
+- 시트를 앱에 쓰려면 `sprite.json`의 `sheets`에 url과 칸 크기·발 위치를 `sheets.json`에서 그대로 옮겨 적는다.
+  `npm test`가 적은 칸 크기와 실제 PNG 크기가 맞는지 검사한다. 공중 칸을 쓸 때는 `anchorY`를 (시트의 anchorY − 그 칸의 lift)로 적는다.
+- 그림은 왼쪽을 본다(`facing: "left"`). 서 있는 몸 가로폭(꼬리 포함)은 162px라 80pt로 그리면 레티나에서 거의 1:1이다.
+- 걷기 속도는 그림에 맞췄다. `stepRatio` 0.048(한 칸에 디딘 발이 약 7.8px 밀림) × 한 주기 17칸 = `walk_stride_ratio` 0.816,
+  17칸 / 8fps = `walk_cycle_seconds` 2.125 → 약 31pt/s. 걷기 그림을 바꾸면 세 값을 함께 다시 잰다.
+
+### 시트별 내용
+
+칸 번호는 눈으로 본 대략값이다. 원본과 정리본의 칸 번호는 같다.
+
+| 시트 | 내용 | 끝 자세 | 지금 쓰는 곳 |
+|---|---|---|---|
+| `idle/idle-ear-twitch` | 4~27 눈 감고 귀를 쫑긋거리다 접었다 폄 | 서기 | `idle` 0~31 반복 |
+| `idle/idle-look-around` | 3~13 위·뒤를 봄, 14~17 정면, 18~25 반대쪽 | 서기 | - |
+| `idle/sniff-idle-motion` | 2~25 코를 들고 킁킁(16~23 눈 감음) | 서기 | - |
+| `idle/ear-clean-idle` | 4~27 귀를 내려 앞발로 닦음 | 서기 | - |
+| `idle/happy-petting-reaction` | 1~5 눈 감기, 6~23 행복(11~14 반짝이), 26~31 눈 뜨기 | 서기 | `petted` 1~5 뒤 6~23 반복 |
+| `idle/sitting-doze-idle` | 4~8 앉기, 9~17 졸기, 18 깸, 19~25 앉아 있음, 26~31 다시 졺 | 앉아서 졺 | - |
+| `idle/sleep-prone-anim` | 0~15 웅크려 엎드림, 16~31 잠(zzz) | 엎드려 잠 | - |
+| `idle/ground-roll-over` | 4 눕기, 5~19 배를 보이고 누움, 20~23 데굴, 24~31 다시 누움 | 누움 | - |
+| `interact/drag-and-drop` | 2~6 들림, 7~17 버둥, 18~21 내려옴, 22~27 착지, 28~31 서기 | 서기 | `held` 7~14 반복 |
+| `interact/sniff-idle-motion` | `idle/`의 sniff와 같은 파일 | 서기 | - |
+| `jump/poke-jump-reaction` | 2~4 찔림, 5~8 놀람 표시, 9~18 웅크림, 19~24 점프(공중), 25~26 착지 | 서기 | - |
+| `jump/locomotion-jump-cycle` | 0~7 웅크림, 8~17 공중, 18~22 착지 | 서기 | `fall` 17번 한 칸 |
+| `run/locomotion-calm-walk` | 제자리 걷기, 10~26이 한 주기 | 서기 | `walk` 17번부터 10~26 반복 |
+| `run/locomotion-fast-sprint` | 제자리 깡충 질주, 1~16이 한 주기, 공중 칸 있음 | 서기 | - |
+
+`drag-and-drop`의 버둥 칸 일부에 발밑 흐릿한 분홍 자국이 있는데, 원본 그림에 있던 것이다.
+
+## 시뮬레이션 수치 (`SimConfig` 기본값)
+
+| 값 | 의미 |
+|---|---|
+| `body_size` 80 | 몸 가로폭(pt). 잡을 수 있는 영역은 발에서 위로 80pt인 정사각형이다(귀는 밖) |
+| `walk_stride_ratio` 0.816, `walk_cycle_seconds` 2.125 | 걷기 약 31pt/s. 위 "걷기 속도" 참고 |
+| `idle_time` 1.5~5초, `walk_time` 2~6초 | 행동 길이 |
+| `walk_chance` 0.6, `turn_chance` 0.5 | 다음 행동 고르기 |
+| `edge_drop_chance` 0.35 | 발판 끝에서 뛰어내릴 확률 |
+| `petting_delay` 0.3, `petting_linger` 0.8, `petting_patience` 3 | 쓰다듬기: 커서가 머물러야 하는 시간, 떠난 뒤 여운, 커서가 이만큼 움직이지 않으면 무시 |
+
+## 결정 기록
+
+- 강아지에서 토끼로 바꿨다. 강아지 그림 파일은 아직 `public/sprites/`에 남아 있다(다음 할 일 참고).
+- 걷기 속도를 그림에 맞춰 128pt/s에서 약 31pt/s로 낮췄다(사용자 선택). 빠른 이동은 질주 시트로 넣을 계획이다.
+- 번식 기능을 지웠다(사용자 요청). 새끼와 성장도 번식으로만 생겨서 함께 지웠다. 털색과 무늬는 대체 그림이 쓰므로 남겼다.
+- 커서를 펫 위에 올려 두면 쓰다듬기로 본다. 버튼을 누르고 있거나, 펫이 공중에 있거나, 커서가 3초 넘게 멈춰 있으면 아니다.
+- 자세가 바뀌면 애니메이션을 처음 칸부터 재생한다. 시트가 모두 서 있는 자세로 시작하기 때문이다.
+
+## 현재 상태
+
+- 되는 것: 서기, 걷기, 발판 끝에서 뛰어내리기와 돌아서기, 떨어지기, 들어 옮기기, 쓰다듬기,
+  트레이 메뉴(토끼 데려오기, 발판 표시, 로그 뷰어, 종료).
+- 테스트: Rust 49개, 프런트엔드 63개가 통과한다.
+- 실제 앱에서 아직 눈으로 확인하지 못한 것: 쓰다듬기 반응, 펫 위에서 잡기 손 커서가 나오는지.
+  오버레이 창은 포커스를 받지 않아서 macOS에서 커서 모양이 바뀌지 않을 수 있다.
+
+## 다음 할 일
+
+1. 남은 시트를 행동으로 연결한다. 사용자의 처음 목표는 "동작을 여러 개 두어 자연스럽게"이다.
+   - 대기 중 변화: look-around, sniff, ear-clean을 섞어 쓴다.
+   - 졸기·잠·뒹굴기: 앉거나 누운 채 끝나는 동작이라, 끝 자세를 유지하는 반복 구간과 다시 일어나는 방법이 필요하다.
+     `sprite.json`에 끝날 때 한 번 재생하는 구간(outro)이나 마지막 칸 유지를 추가해야 한다.
+   - 쓰다듬기가 끝날 때 눈 뜨는 칸(26~31) 재생. outro가 생기면 할 수 있다.
+   - 질주: 빠른 이동. `stepRatio`를 새로 재야 하고 공중 칸의 lift를 고려해야 한다.
+   - 점프: 더 높은 발판으로 뛰어오르기(jump-cycle).
+   - 찔림 점프: 클릭(눌렀다 바로 뗌)과 끌기를 구분해 클릭에 반응한다.
+   - 킁킁: 커서가 가까이 오면 반응한다.
+2. 정리
+   - 강아지 파일 `public/sprites/idle.png`, `run.png`가 빌드에 약 290KB 들어간다. 옮길지 지울지 사용자에게 묻는다.
+     `public/sprites/puppy/`는 사용자가 만든 빈 폴더다.
+   - `docs/Running.png` 스크린샷이 아직 강아지다.
+   - (선택) `scripts/lib/docker.mjs`의 제외 목록에 `./assets`를 추가한다.
+3. 나중에: 창과의 상호작용(WorkCat처럼)
+   - 새 권한 없이: 창 옆면 타기, 앞쪽 창이 가리는 만큼 잘라 그려 창 뒤에 숨기, 창을 흔들면 휘청이다 떨어지기.
+   - 손쉬운 사용 권한(Dock 때문에 이미 받는다)으로: 창 밀기, 매달려 끌어내리기. 거슬릴 수 있으니 켜고 끄는 옵션으로 둔다.
+   - 피할 것: 화면 기록 권한(창 제목·내용), 입력 모니터링 권한.
