@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { MotionTracker, TURN_MS } from "./motion";
 import type { PetView } from "../../types/overlay";
 
-const BASE: PetView = { id: 1, x: 100, y: 200, size: 40, furColor: 0x9a6b47, pattern: "solid", facing: 1, pose: "walk", baby: false };
+const BASE: PetView = { id: 1, x: 100, y: 200, size: 40, furColor: 0x9a6b47, pattern: "solid", facing: 1, pose: "walk" };
 
 describe("MotionTracker", () => {
     it("shows a new pet exactly where it is", () => {

@@ -1,30 +1,12 @@
 //! 펫 무리 전체의 상태와 진행을 관리한다.
 
-use std::fmt;
-
 use rand::rngs::StdRng;
-use rand::seq::index::sample;
 use rand::SeedableRng;
 
 use crate::pet::model::config::SimConfig;
-use crate::pet::model::pet::{Behavior, Footing, LifeStage, Pet};
+use crate::pet::model::pet::{Behavior, Footing, Pet};
 use crate::pet::service::{lifecycle_service, physics_service};
 use crate::world::model::dto::{MonitorArea, Surface};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BreedError {
-    /// 번식에 필요한 어른 펫이 두 마리 미만이다.
-    NotEnoughAdults,
-}
-
-impl fmt::Display for BreedError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self
-        {
-            BreedError::NotEnoughAdults => write!(f, "어른이 두 마리 이상 있어야 번식할 수 있다"),
-        }
-    }
-}
 
 pub struct Colony {
     config: SimConfig,
@@ -68,7 +50,7 @@ impl Colony {
         }
     }
 
-    /// 털옷이 무작위인 어른 펫을 새로 데려온다. 임의 모니터 위쪽에서 떨어진다. 데려온 펫의 ID를 반환한다.
+    /// 털옷이 무작위인 펫을 새로 데려온다. 임의 모니터 위쪽에서 떨어진다. 데려온 펫의 ID를 반환한다.
     pub fn adopt(&mut self) -> Option<u64> {
         let id = self.take_id();
         let pet = lifecycle_service::spawn_founder(id, &self.monitors, &mut self.rng)?;
@@ -86,25 +68,8 @@ impl Colony {
         let Colony { config, monitors, surfaces, pets, rng, .. } = self;
         for pet in pets.iter_mut()
         {
-            lifecycle_service::age_up(pet, config, dt);
             physics_service::step(pet, surfaces, monitors, config, dt, rng);
         }
-    }
-
-    /// 임의의 어른 두 마리를 골라 새끼를 낳게 한다. 새끼의 ID를 반환한다.
-    pub fn breed(&mut self) -> Result<u64, BreedError> {
-        let adults: Vec<usize> = self.pets.iter().enumerate().filter(|(_, pet)| pet.stage == LifeStage::Adult).map(|(index, _)| index).collect();
-        if adults.len() < 2
-        {
-            return Err(BreedError::NotEnoughAdults);
-        }
-        let picked = sample(&mut self.rng, adults.len(), 2);
-        let first = self.pets[adults[picked.index(0)]].clone();
-        let second = self.pets[adults[picked.index(1)]].clone();
-        let id = self.take_id();
-        let baby = lifecycle_service::breed(id, &first, &second, &self.config, &mut self.rng);
-        self.pets.push(baby);
-        Ok(id)
     }
 
     /// (x, y)를 덮고 있는 펫 중 맨 위에 그려지는 개체의 ID를 반환한다. 목록의 뒤쪽 개체가 위에 그려진다.
@@ -198,26 +163,12 @@ mod tests {
     }
 
     #[test]
-    fn breeding_needs_two_adults() {
-        let mut colony = colony(2);
-        assert_eq!(colony.breed(), Err(BreedError::NotEnoughAdults));
-        colony.populate_if_empty();
-        let id = colony.breed().unwrap();
-        let baby = colony.pets().iter().find(|pet| pet.id == id).unwrap();
-        assert_eq!(baby.stage, LifeStage::Baby);
-        assert_eq!(colony.pets().len(), 3);
-    }
-
-    #[test]
-    fn adopting_a_second_pet_makes_breeding_possible() {
+    fn adopted_pet_joins_and_drops_in() {
         let mut colony = colony(1);
         colony.populate_if_empty();
-        assert_eq!(colony.breed(), Err(BreedError::NotEnoughAdults));
         let id = colony.adopt().unwrap();
-        let adopted = pet(&colony, id);
-        assert_eq!(adopted.stage, LifeStage::Adult);
-        assert!(adopted.is_airborne());
-        assert!(colony.breed().is_ok());
+        assert_eq!(colony.pets().len(), 2);
+        assert!(pet(&colony, id).is_airborne());
     }
 
     #[test]

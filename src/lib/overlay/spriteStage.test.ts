@@ -50,7 +50,7 @@ function fakeStage(): { stage: SpriteStage; draws: DrawCall[] } {
 
 function pet(pose: PetPose, x = 100, scaleX = 1): PetFrame {
     return {
-        view: { id: 1, x, y: 300, size: SIZE, furColor: 0xffffff, pattern: "solid", facing: scaleX, pose, baby: false },
+        view: { id: 1, x, y: 300, size: SIZE, furColor: 0xffffff, pattern: "solid", facing: scaleX, pose },
         x,
         y: 300,
         scaleX,

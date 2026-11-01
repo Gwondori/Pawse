@@ -44,7 +44,7 @@ fn step_grounded(pet: &mut Pet, key: SurfaceKey, surfaces: &[Surface], config: &
     behavior_service::advance(pet, config, dt, rng);
     if pet.behavior == Behavior::Walk
     {
-        let speed = lifecycle_service::walk_speed(pet.stage, config);
+        let speed = lifecycle_service::walk_speed(config);
         let next_x = pet.x + pet.facing.sign() * speed * dt;
         if span.contains(next_x)
         {
@@ -131,7 +131,7 @@ fn rescue(pet: &mut Pet, monitors: &[MonitorArea], rng: &mut impl Rng) {
 mod tests {
     use super::*;
     use crate::pet::model::coat::{Coat, CoatPattern, FurColor};
-    use crate::pet::model::pet::{Facing, LifeStage};
+    use crate::pet::model::pet::Facing;
     use crate::utils::geometry::{Rect, Span};
     use rand::rngs::StdRng;
     use rand::SeedableRng;
@@ -146,8 +146,6 @@ mod tests {
         Pet {
             id: 1,
             coat: Coat { color: FurColor::Chestnut, pattern: CoatPattern::Solid },
-            stage: LifeStage::Adult,
-            age: 0.0,
             x,
             y,
             facing: Facing::Right,

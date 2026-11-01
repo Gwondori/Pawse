@@ -22,7 +22,6 @@ export interface PetView {
     // 진행 방향: -1 왼쪽, 1 오른쪽
     facing: number;
     pose: PetPose;
-    baby: boolean;
 }
 
 export interface SurfaceView {

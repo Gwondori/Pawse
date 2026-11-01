@@ -4,12 +4,6 @@ use crate::pet::model::coat::Coat;
 use crate::world::model::dto::SurfaceKey;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LifeStage {
-    Baby,
-    Adult,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Behavior {
     Idle,
     Walk,
@@ -56,9 +50,6 @@ pub enum Footing {
 pub struct Pet {
     pub id: u64,
     pub coat: Coat,
-    pub stage: LifeStage,
-    /// 태어난 후 경과한 초.
-    pub age: f64,
     pub x: f64,
     pub y: f64,
     pub facing: Facing,

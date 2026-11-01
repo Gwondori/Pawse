@@ -4,7 +4,7 @@ import { petBody } from "./fallbackRenderer";
 import type { PetFrame } from "./motion";
 
 const FRAME: PetFrame = {
-    view: { id: 1, x: 100, y: 200, size: 20, furColor: 0xf2efea, pattern: "solid", facing: 1, pose: "idle", baby: false },
+    view: { id: 1, x: 100, y: 200, size: 20, furColor: 0xf2efea, pattern: "solid", facing: 1, pose: "idle" },
     x: 100,
     y: 200,
     scaleX: 1,

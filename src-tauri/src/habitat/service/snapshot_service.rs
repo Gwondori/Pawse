@@ -3,7 +3,7 @@
 use crate::habitat::model::dto::{OverlaySnapshot, PatternView, Pose, PetView, SurfaceKind, SurfaceView};
 use crate::pet::model::coat::CoatPattern;
 use crate::pet::model::config::SimConfig;
-use crate::pet::model::pet::{Behavior, LifeStage, Pet};
+use crate::pet::model::pet::{Behavior, Pet};
 use crate::pet::service::lifecycle_service;
 use crate::utils::geometry::{Rect, Span};
 use crate::world::model::dto::{MonitorArea, Surface, SurfaceKey};
@@ -54,7 +54,6 @@ fn pet_view(pet: &Pet, origin: &Rect, config: &SimConfig) -> Option<PetView> {
         pattern: pattern_view(pet.coat.pattern),
         facing: pet.facing.sign(),
         pose,
-        baby: pet.stage == LifeStage::Baby,
     })
 }
 
@@ -101,8 +100,6 @@ mod tests {
         Pet {
             id: 1,
             coat: Coat { color: FurColor::Blue, pattern: CoatPattern::Dutch },
-            stage: LifeStage::Adult,
-            age: 0.0,
             x,
             y,
             facing: Facing::Right,

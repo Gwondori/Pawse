@@ -33,14 +33,11 @@ pub struct SimConfig {
     pub walk_stride_ratio: f64,
     /// 걸음 한 주기의 길이(초). 걷기 그림의 한 주기 칸 수 / 그림의 fps로 맞춘다.
     pub walk_cycle_seconds: f64,
-    /// 가장자리에서 뛰어내리거나 태어날 때 위로 튀어 오르는 속도.
+    /// 가장자리에서 뛰어내릴 때 위로 튀어 오르는 속도.
     pub hop_speed: f64,
     /// 화면에 그리는 몸 가로폭(point).
     /// 그림이 흐려지지 않으려면 에셋의 몸 가로폭(px)이 이 값 x 화면 배율(레티나 2) 이상이어야 한다.
-    pub adult_size: f64,
-    pub baby_size: f64,
-    /// 새끼가 어른이 되기까지 걸리는 시간.
-    pub grow_seconds: f64,
+    pub body_size: f64,
     pub idle_time: SecondsRange,
     pub walk_time: SecondsRange,
     /// 행동을 새로 고를 때 걷기를 고를 확률.
@@ -49,8 +46,6 @@ pub struct SimConfig {
     pub turn_chance: f64,
     /// 발판 가장자리에 닿았을 때 뛰어내릴 확률(나머지는 돌아선다).
     pub edge_drop_chance: f64,
-    /// 새끼의 털색/무늬가 부모와 상관없이 정해질 확률(유전자 하나당).
-    pub coat_mutation_chance: f64,
     /// 가장 낮은 화면 아래로 이만큼 더 떨어지면 길을 잃은 것으로 보고 다시 떨어뜨린다.
     pub rescue_margin: f64,
     /// 처음 실행할 때 데려오는 펫 수.
@@ -63,19 +58,16 @@ impl Default for SimConfig {
             gravity: 1800.0,
             max_fall_speed: 1400.0,
             // 토끼 걷기 그림(calm-walk) 한 주기 17칸을 그려진 빠르기(8fps)로 재생하는 값이다(stepRatio 0.048 x 17칸, 17칸 / 8fps).
-            // 어른은 약 31pt/s로 걷는다.
+            // 약 31pt/s로 걷는다.
             walk_stride_ratio: 0.816,
             walk_cycle_seconds: 2.125,
             hop_speed: 260.0,
-            adult_size: 80.0,
-            baby_size: 48.0,
-            grow_seconds: 180.0,
+            body_size: 80.0,
             idle_time: SecondsRange { min: 1.5, max: 5.0 },
             walk_time: SecondsRange { min: 2.0, max: 6.0 },
             walk_chance: 0.6,
             turn_chance: 0.5,
             edge_drop_chance: 0.35,
-            coat_mutation_chance: 0.1,
             rescue_margin: 400.0,
             initial_population: 1,
         }

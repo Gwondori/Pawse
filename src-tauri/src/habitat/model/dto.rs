@@ -55,7 +55,6 @@ pub struct PetView {
     /// 진행 방향(-1 왼쪽, 1 오른쪽).
     pub facing: f64,
     pub pose: Pose,
-    pub baby: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

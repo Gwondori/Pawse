@@ -14,9 +14,9 @@ picked up with the mouse.
 - **Moving windows** — a pet keeps its place on the screen and only follows the
   window's height. If the window slides out from under it, it falls.
 - **Mouse** — drag a pet to pick it up; let go and it drops straight down.
-- **Tray menu** — adopt another pet, breed two adults (the baby grows up in
-  three minutes), show the platforms as debug lines, open the log viewer, quit.
-  The app has no window and no Dock icon, only the menu bar icon.
+- **Tray menu** — adopt another pet, show the platforms as debug lines, open
+  the log viewer, quit. The app has no window and no Dock icon, only the menu
+  bar icon.
 
 Pets are drawn from PNG sprite sheets in `public/sprites/`; the current sheets
 are a rabbit. Swapping the animal means replacing those files, as described in
