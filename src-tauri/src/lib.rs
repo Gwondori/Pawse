@@ -107,6 +107,10 @@ fn request_log_window(app: &AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
+    // 실행(개발 중 재시작 포함)할 때 사용자가 쓰고 있던 앱의 포커스를 가져오지 않는다.
+    // 오버레이와 트레이만 있는 앱이라 활성화될 필요가 없다. 로그 뷰어를 열 때는 그 창이 직접 포커스를 가져간다.
+    #[cfg(target_os = "macos")]
+    let builder = builder.activate_ignoring_other_apps(false);
     // Desktop: save dialog for the log viewer's export (logger::export_logs).
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_dialog::init());
