@@ -16,6 +16,7 @@ const OPTIONAL_POSES: Partial<Record<PetPose, PetPose>> = {
     doze: "idle",
     sleep: "idle",
     roll: "idle",
+    poked: "idle",
 };
 
 // 그림 속 동물이 바라보는 방향. 반대 방향은 코드가 좌우 반전으로 그린다.

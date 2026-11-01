@@ -152,6 +152,7 @@ mod tests {
             behavior: Behavior::Idle,
             behavior_left: 100.0,
             footing,
+            curiosity_cooldown: 0.0,
         }
     }
 

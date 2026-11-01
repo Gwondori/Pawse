@@ -12,6 +12,10 @@ pub struct HabitatConfig {
     pub dock_poll_interval: Duration,
     /// 한 번에 진행할 수 있는 최대 시간. 절전 복귀 후 펫이 순간 이동하지 않도록 제한한다.
     pub max_step: Duration,
+    /// 펫을 누른 뒤 커서가 이 거리(point)보다 멀리 움직이면 끌기로 보고 펫을 잡는다.
+    pub click_distance: f64,
+    /// 펫을 이 시간보다 오래 누르고 있으면 끌기로 보고 펫을 잡는다. 그 전에 떼면 클릭(찔림)이다.
+    pub click_time: Duration,
 }
 
 impl Default for HabitatConfig {
@@ -21,6 +25,8 @@ impl Default for HabitatConfig {
             window_poll_interval: Duration::from_millis(33),
             dock_poll_interval: Duration::from_millis(500),
             max_step: Duration::from_millis(100),
+            click_distance: 4.0,
+            click_time: Duration::from_millis(250),
         }
     }
 }

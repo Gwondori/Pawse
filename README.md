@@ -20,9 +20,11 @@ picked up with the mouse.
   window's height. If the window slides out from under it, it falls.
 - **Mouse** — rest the cursor on a pet to pet it: it stops, closes its eyes
   happily, and opens them again shortly after the cursor leaves. A pet that is
-  dozing or lying down gets up first. A cursor that has not
-  moved for a few seconds does not count, so a pet never gets stuck under a
-  parked cursor. Drag a pet to pick it up; let go and it drops straight down.
+  dozing or lying down gets up first. A cursor that has not moved for a few
+  seconds does not count, so a pet never gets stuck under a parked cursor.
+  Bring the cursor close and a pet that is just standing or walking turns to
+  sniff it (at most every 20 seconds). Click a pet and it jumps in surprise;
+  drag it to pick it up, and let go to drop it straight down.
 - **Tray menu** — adopt another pet, show the platforms as debug lines, open
   the log viewer, quit. The app has no window and no Dock icon, only the menu
   bar icon.

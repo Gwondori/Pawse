@@ -4,7 +4,8 @@
 // petted는 커서가 몸 위에 머물러 쓰다듬어지고 있는 자세이다.
 // look, sniff, groom은 쉬는 동안 하는 잔동작(둘러보기, 킁킁거리기, 귀 닦기)이다.
 // doze, sleep, roll은 앉거나 누워 오래 쉬는 자세(졸기, 엎드려 자기, 뒹굴기)이다.
-export type PetPose = "idle" | "walk" | "fall" | "held" | "petted" | "look" | "sniff" | "groom" | "doze" | "sleep" | "roll";
+// poked는 클릭에 놀라 제자리에서 뛰어오르는 자세이다.
+export type PetPose = "idle" | "walk" | "fall" | "held" | "petted" | "look" | "sniff" | "groom" | "doze" | "sleep" | "roll" | "poked";
 
 // 무늬. 대체 그래픽이 흰 부분을 그릴 때 쓴다.
 export type CoatPattern = "solid" | "dutch" | "broken";

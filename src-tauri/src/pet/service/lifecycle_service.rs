@@ -43,6 +43,7 @@ pub fn spawn_founder(id: u64, monitors: &[MonitorArea], rng: &mut impl Rng) -> O
         behavior: Behavior::Idle,
         behavior_left: 0.0,
         footing: Footing::Airborne { vx: 0.0, vy: 0.0 },
+        curiosity_cooldown: 0.0,
     })
 }
 

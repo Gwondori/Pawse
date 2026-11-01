@@ -65,6 +65,7 @@ fn behavior_pose(behavior: Behavior) -> (Pose, bool) {
         Behavior::Lounge(lounge) => (lounge_pose(lounge), false),
         Behavior::Outro(Outro::Petted) => (Pose::Petted, true),
         Behavior::Outro(Outro::Lounge(lounge)) => (lounge_pose(lounge), true),
+        Behavior::Poked => (Pose::Poked, false),
     }
 }
 
@@ -135,6 +136,7 @@ mod tests {
             behavior: Behavior::Idle,
             behavior_left: 1.0,
             footing: Footing::Grounded { surface: SurfaceKey::Ground(1) },
+            curiosity_cooldown: 0.0,
         }
     }
 

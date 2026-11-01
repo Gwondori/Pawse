@@ -34,6 +34,8 @@ pub enum Pose {
     Sleep,
     /// 배를 보이고 누워 뒹굴기.
     Roll,
+    /// 클릭에 놀라 제자리에서 뛰어오르기.
+    Poked,
 }
 
 /// 무늬. 프론트엔드 types/overlay.ts 의 CoatPattern과 이름이 같아야 한다.

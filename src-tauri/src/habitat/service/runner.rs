@@ -49,7 +49,7 @@ impl Runner {
             window_poll: Interval::new(config.window_poll_interval),
             dock_poll: Interval::new(config.dock_poll_interval),
             dock: None,
-            tracker: PointerTracker::default(),
+            tracker: PointerTracker::new(config),
             interactive: None,
         }
     }
@@ -78,7 +78,7 @@ impl Runner {
                 let surfaces = surface_service::build_surfaces(&windows, colony.monitors(), self.dock.as_ref(), &self.world_config);
                 colony.set_surfaces(surfaces);
             }
-            let hovering = self.tracker.update(&mut colony, pointer);
+            let hovering = self.tracker.update(&mut colony, pointer, dt);
             colony.tick(dt);
             let snapshots = self
                 .overlays

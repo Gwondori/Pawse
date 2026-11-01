@@ -3,7 +3,7 @@
 use rand::Rng;
 
 use crate::pet::model::config::SimConfig;
-use crate::pet::model::pet::{Behavior, Fidget, Lounge, Outro, Pet};
+use crate::pet::model::pet::{Behavior, Facing, Fidget, Lounge, Outro, Pet};
 
 /// 현재 행동 시간이 끝났을 때 다음 행동을 고른다.
 pub fn choose_next(pet: &mut Pet, config: &SimConfig, rng: &mut impl Rng) {
@@ -65,6 +65,34 @@ pub fn stroke(pet: &mut Pet, config: &SimConfig) {
     }
 }
 
+/// 클릭(찔림)에 반응한다. 놀라 제자리에서 뛰어오른다.
+/// 앉거나 누워 있으면 놀라는 대신 일어나고, 일어나거나 이미 놀라 뛰는 중에는 무시한다.
+pub fn poke(pet: &mut Pet, config: &SimConfig) {
+    match pet.behavior
+    {
+        Behavior::Lounge(kind) => start_outro(pet, Outro::Lounge(kind), config),
+        Behavior::Outro(Outro::Lounge(_)) | Behavior::Poked => {}
+        _ =>
+        {
+            pet.behavior = Behavior::Poked;
+            pet.behavior_left = config.poked_seconds;
+        }
+    }
+}
+
+/// 가까이 온 커서를 킁킁거린다. 그냥 서 있거나 걷는 중일 때만 반응하고, 커서가 있는 쪽(cursor_x)으로 돌아선다.
+/// 반응했으면 sniff_cooldown 동안 다시 반응하지 않는다.
+pub fn sniff_at(pet: &mut Pet, cursor_x: f64, config: &SimConfig) {
+    if !matches!(pet.behavior, Behavior::Idle | Behavior::Walk)
+    {
+        return;
+    }
+    pet.facing = if cursor_x < pet.x { Facing::Left } else { Facing::Right };
+    pet.behavior = Behavior::Fidget(Fidget::Sniff);
+    pet.behavior_left = config.fidget_seconds;
+    pet.curiosity_cooldown = config.sniff_cooldown;
+}
+
 /// 행동 시간을 dt만큼 소모하고, 끝났으면 마무리 동작을 시작하거나 다음 행동을 고른다.
 pub fn advance(pet: &mut Pet, config: &SimConfig, dt: f64, rng: &mut impl Rng) {
     pet.behavior_left -= dt;
@@ -105,7 +133,7 @@ fn start_outro(pet: &mut Pet, outro: Outro, config: &SimConfig) {
 mod tests {
     use super::*;
     use crate::pet::model::coat::{Coat, CoatPattern, FurColor};
-    use crate::pet::model::pet::{Facing, Footing};
+    use crate::pet::model::pet::Footing;
     use crate::world::model::dto::SurfaceKey;
     use rand::rngs::StdRng;
     use rand::SeedableRng;
@@ -120,6 +148,7 @@ mod tests {
             behavior: Behavior::Idle,
             behavior_left: 0.0,
             footing: Footing::Grounded { surface: SurfaceKey::Ground(0) },
+            curiosity_cooldown: 0.0,
         }
     }
 
@@ -225,6 +254,50 @@ mod tests {
         assert_eq!(pet.behavior, Behavior::Outro(Outro::Petted));
         run(&mut pet, &config, config.petted_outro_seconds, &mut rng);
         assert_eq!(pet.behavior, Behavior::Idle);
+    }
+
+    #[test]
+    fn poked_pet_jumps_in_place_once() {
+        let config = SimConfig::default();
+        let mut pet = resting_pet();
+        pet.behavior = Behavior::Walk;
+        poke(&mut pet, &config);
+        assert_eq!((pet.behavior, pet.behavior_left), (Behavior::Poked, config.poked_seconds));
+        // 뛰는 중에 또 찔러도 처음부터 다시 뛰지 않는다.
+        pet.behavior_left = 1.0;
+        poke(&mut pet, &config);
+        assert_eq!((pet.behavior, pet.behavior_left), (Behavior::Poked, 1.0));
+    }
+
+    #[test]
+    fn poking_a_lounging_pet_makes_it_get_up() {
+        let config = SimConfig::default();
+        let mut pet = resting_pet();
+        pet.behavior = Behavior::Lounge(Lounge::Roll);
+        poke(&mut pet, &config);
+        assert_eq!(pet.behavior, Behavior::Outro(Outro::Lounge(Lounge::Roll)));
+        poke(&mut pet, &config);
+        assert_eq!(pet.behavior, Behavior::Outro(Outro::Lounge(Lounge::Roll)));
+    }
+
+    #[test]
+    fn pet_turns_to_sniff_a_cursor_only_when_it_is_free() {
+        let config = SimConfig::default();
+        let mut pet = resting_pet();
+        pet.facing = Facing::Left;
+        let cursor_x = pet.x + 50.0;
+        sniff_at(&mut pet, cursor_x, &config);
+        assert_eq!((pet.behavior, pet.facing), (Behavior::Fidget(Fidget::Sniff), Facing::Right));
+        assert_eq!((pet.behavior_left, pet.curiosity_cooldown), (config.fidget_seconds, config.sniff_cooldown));
+
+        for busy in [Behavior::Petted, Behavior::Lounge(Lounge::Sleep), Behavior::Poked, Behavior::Fidget(Fidget::Groom)]
+        {
+            let mut pet = resting_pet();
+            pet.behavior = busy;
+            let cursor_x = pet.x + 50.0;
+            sniff_at(&mut pet, cursor_x, &config);
+            assert_eq!(pet.behavior, busy);
+        }
     }
 
     #[test]

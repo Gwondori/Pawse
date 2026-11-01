@@ -12,7 +12,8 @@
         "groom": { "url": "rabit/idle/ear-clean-idle-2246-spritesheet.png", "columns": 8, "rows": 4, "cellWidth": 238, "cellHeight": 247, "anchorX": 140.97, "anchorY": 243.82 },
         "doze": { "url": "rabit/idle/sitting-doze-idle-2133-spritesheet.png", "columns": 8, "rows": 4, "cellWidth": 212, "cellHeight": 261, "anchorX": 103.96, "anchorY": 256.82 },
         "sleep": { "url": "rabit/idle/sleep-prone-anim-2240-spritesheet.png", "columns": 8, "rows": 4, "cellWidth": 270, "cellHeight": 283, "anchorX": 150.96, "anchorY": 278.82 },
-        "roll": { "url": "rabit/idle/ground-roll-over-2234-spritesheet.png", "columns": 8, "rows": 4, "cellWidth": 357, "cellHeight": 244, "anchorX": 170.98, "anchorY": 239.82 }
+        "roll": { "url": "rabit/idle/ground-roll-over-2234-spritesheet.png", "columns": 8, "rows": 4, "cellWidth": 357, "cellHeight": 244, "anchorX": 170.98, "anchorY": 239.82 },
+        "poked": { "url": "rabit/jump/poke-jump-reaction-2139-spritesheet.png", "columns": 8, "rows": 4, "cellWidth": 196, "cellHeight": 305, "anchorX": 89.98, "anchorY": 300.82 }
     },
     "poses": {
         "idle": { "sheet": "idle", "frames": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31], "fps": 8 },
@@ -25,6 +26,7 @@
         "groom": { "sheet": "groom", "frames": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31], "fps": 8 },
         "doze": { "sheet": "doze", "intro": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "frames": [13, 14, 15, 16, 17, 16, 15, 14, 13, 14, 15, 16, 17, 16, 15, 14, 13, 14, 15, 16, 17, 16, 15, 14, 13, 14, 15, 16, 17, 16, 15, 14, 13, 14, 15, 16, 17, 16, 15, 14, 13, 14, 15, 16, 17, 16, 15, 14, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31], "outro": [18, 19, 20, 21, 22, 23, 24, 4, 3, 2, 1, 0], "fps": 8 },
         "sleep": { "sheet": "sleep", "intro": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], "frames": [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31], "outro": [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], "fps": 8 },
-        "roll": { "sheet": "roll", "intro": [0, 1, 2, 3, 4, 5, 6, 7], "frames": [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31], "outro": [5, 4, 3, 2, 1, 0], "fps": 8 }
+        "roll": { "sheet": "roll", "intro": [0, 1, 2, 3, 4, 5, 6, 7], "frames": [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31], "outro": [5, 4, 3, 2, 1, 0], "fps": 8 },
+        "poked": { "sheet": "poked", "frames": [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27], "fps": 8 }
     }
 }

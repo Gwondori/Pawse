@@ -15,6 +15,8 @@ pub enum Behavior {
     Lounge(Lounge),
     /// 앞 행동의 마무리 동작(눈 뜨기, 일어나기). 이 동안은 제자리에 있고, 끝나면 다음 행동을 고른다.
     Outro(Outro),
+    /// 클릭(찔림)에 놀라 제자리에서 뛰어올랐다가 내려온다.
+    Poked,
 }
 
 /// 앉거나 누워 쉬는 방법.
@@ -104,6 +106,8 @@ pub struct Pet {
     /// 현재 행동의 남은 시간(초).
     pub behavior_left: f64,
     pub footing: Footing,
+    /// 가까이 온 커서에 다시 반응(킁킁)하기까지 남은 시간(초).
+    pub curiosity_cooldown: f64,
 }
 
 impl Pet {

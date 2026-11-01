@@ -90,6 +90,7 @@ impl Colony {
     /// 모든 개체를 dt초만큼 진행한다.
     pub fn tick(&mut self, dt: f64) {
         self.update_petting(dt);
+        self.update_curiosity(dt);
         let Colony { config, monitors, surfaces, pets, rng, .. } = self;
         for pet in pets.iter_mut()
         {
@@ -97,12 +98,15 @@ impl Colony {
         }
     }
 
+    /// 사람이 쓰고 있는 커서의 위치. petting_patience 동안 움직이지 않았으면(커서를 세워 두고 다른 일을 하는 중) None이다.
+    fn attentive_cursor(&self) -> Option<(f64, f64)> {
+        self.cursor.filter(|_| self.cursor_still < self.config.petting_patience)
+    }
+
     /// 커서가 발판 위의 펫에 petting_delay 동안 머물면 그 펫을 쓰다듬는다.
-    /// 커서가 petting_patience 동안 움직이지 않았으면(커서를 세워 두고 다른 일을 하는 중) 쓰다듬지 않는다.
     fn update_petting(&mut self, dt: f64) {
         self.cursor_still += dt;
-        let attentive = self.cursor_still < self.config.petting_patience;
-        let target = self.cursor.filter(|_| attentive).and_then(|(x, y)| self.grounded_pet_at(x, y));
+        let target = self.attentive_cursor().and_then(|(x, y)| self.grounded_pet_at(x, y));
         self.hover = match (self.hover, target)
         {
             (Some((id, dwell)), Some(target)) if id == target => Some((id, dwell + dt)),
@@ -118,6 +122,29 @@ impl Colony {
         if let Some(pet) = self.pets.iter_mut().find(|pet| pet.id == id)
         {
             behavior_service::stroke(pet, &self.config);
+        }
+    }
+
+    /// 커서가 발판 위의 펫 가까이(sniff_distance) 오면 펫이 커서 쪽을 보고 킁킁거린다.
+    /// 커서가 몸 위에 있으면 쓰다듬기라서 반응하지 않는다.
+    fn update_curiosity(&mut self, dt: f64) {
+        let cursor = self.attentive_cursor();
+        let Colony { config, pets, .. } = self;
+        for pet in pets.iter_mut()
+        {
+            pet.curiosity_cooldown = (pet.curiosity_cooldown - dt).max(0.0);
+        }
+        let Some((x, y)) = cursor else {
+            return;
+        };
+        for pet in pets.iter_mut().filter(|pet| pet.is_grounded() && pet.curiosity_cooldown <= 0.0)
+        {
+            let body = lifecycle_service::body_rect(pet, config);
+            let center_y = pet.y - body.height / 2.0;
+            if !body.contains(x, y) && (x - pet.x).hypot(y - center_y) <= config.sniff_distance
+            {
+                behavior_service::sniff_at(pet, x, config);
+            }
         }
     }
 
@@ -137,15 +164,25 @@ impl Colony {
         self.pets.iter().any(Pet::is_held)
     }
 
-    /// (x, y)에 있는 펫을 잡는다. 잡힌 펫은 맨 위에 그려지도록 목록 끝으로 옮긴다. 잡은 펫의 ID를 반환한다.
-    pub fn grab_at(&mut self, x: f64, y: f64) -> Option<u64> {
-        let id = self.pet_at(x, y)?;
-        let index = self.pets.iter().position(|pet| pet.id == id)?;
+    /// 펫을 커서 위치 (x, y)에서 잡는다. 잡힌 펫은 맨 위에 그려지도록 목록 끝으로 옮긴다. 펫이 없으면 false를 반환한다.
+    pub fn grab(&mut self, id: u64, x: f64, y: f64) -> bool {
+        let Some(index) = self.pets.iter().position(|pet| pet.id == id) else {
+            return false;
+        };
         let mut pet = self.pets.remove(index);
         pet.footing = Footing::Held { dx: pet.x - x, dy: pet.y - y };
         pet.behavior = Behavior::Idle;
         self.pets.push(pet);
-        Some(id)
+        true
+    }
+
+    /// 발판 위의 펫을 찌른다(클릭). 펫이 없거나 공중에 있으면 false를 반환한다.
+    pub fn poke(&mut self, id: u64) -> bool {
+        let Some(pet) = self.pets.iter_mut().find(|pet| pet.id == id && pet.is_grounded()) else {
+            return false;
+        };
+        behavior_service::poke(pet, &self.config);
+        true
     }
 
     /// 잡혀 있는 펫을 커서 위치 (x, y)로 옮긴다. 잡은 지점과 발 사이의 거리는 유지한다.
@@ -181,7 +218,7 @@ impl Colony {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pet::model::pet::{Lounge, Outro};
+    use crate::pet::model::pet::{Facing, Fidget, Lounge, Outro};
     use crate::utils::geometry::Rect;
     use crate::world::model::config::WorldConfig;
     use crate::world::service::surface_service;
@@ -252,7 +289,8 @@ mod tests {
     fn grabbed_pet_follows_pointer_and_drops_straight_down() {
         let mut colony = landed_colony();
         let (grab_x, grab_y) = (colony.pets()[0].x, colony.pets()[0].y - 10.0);
-        let id = colony.grab_at(grab_x, grab_y).unwrap();
+        let id = colony.pet_at(grab_x, grab_y).unwrap();
+        assert!(colony.grab(id, grab_x, grab_y));
         let before = pet(&colony, id);
         assert!(before.is_held());
         assert_eq!(colony.pets().last().unwrap().id, id);
@@ -276,7 +314,8 @@ mod tests {
     #[test]
     fn grabbing_empty_space_does_nothing() {
         let mut colony = landed_colony();
-        assert_eq!(colony.grab_at(-500.0, -500.0), None);
+        assert_eq!(colony.pet_at(-500.0, -500.0), None);
+        assert!(!colony.grab(999, -500.0, -500.0));
         assert!(!colony.is_holding());
         assert!(colony.release_held().is_empty());
     }
@@ -365,6 +404,66 @@ mod tests {
             colony.tick(DT);
         }
         assert_eq!(pet(&colony, id).behavior, Behavior::Petted);
+    }
+
+    /// 커서를 point 근처에서 1pt씩 흔들며 seconds 동안 진행한다. 움직이는 커서라서 사람이 쓰는 중으로 본다.
+    fn wiggle(colony: &mut Colony, point: (f64, f64), seconds: f64) {
+        for tick in 0..(seconds / DT).round() as usize
+        {
+            colony.set_cursor(Some((point.0 + (tick % 2) as f64, point.1)));
+            colony.tick(DT);
+        }
+    }
+
+    #[test]
+    fn a_moving_cursor_nearby_makes_the_pet_turn_and_sniff_once_in_a_while() {
+        let (mut colony, id, _) = landed_pet();
+        colony.pets[0].x = 300.0;
+        colony.pets[0].behavior = Behavior::Idle;
+        colony.pets[0].behavior_left = 30.0;
+        let pet_now = pet(&colony, id);
+        // 몸 옆 가까운 곳(몸 위는 아님)
+        let near = (pet_now.x + 70.0, pet_now.y - 40.0);
+        wiggle(&mut colony, near, 0.1);
+        let sniffing = pet(&colony, id);
+        assert_eq!((sniffing.behavior, sniffing.facing), (Behavior::Fidget(Fidget::Sniff), Facing::Right));
+
+        // 다 킁킁거린 뒤에도 커서가 그대로 있으면 sniff_cooldown이 지나기 전에는 다시 반응하지 않는다.
+        colony.pets[0].behavior = Behavior::Idle;
+        colony.pets[0].behavior_left = 30.0;
+        wiggle(&mut colony, near, 1.0);
+        assert_eq!(pet(&colony, id).behavior, Behavior::Idle);
+        colony.pets[0].curiosity_cooldown = 0.0;
+        wiggle(&mut colony, near, 0.1);
+        assert_eq!(pet(&colony, id).behavior, Behavior::Fidget(Fidget::Sniff));
+    }
+
+    #[test]
+    fn a_far_or_parked_cursor_is_not_sniffed() {
+        let (mut colony, id, _) = landed_pet();
+        colony.pets[0].x = 300.0;
+        colony.pets[0].behavior = Behavior::Idle;
+        colony.pets[0].behavior_left = 30.0;
+        let pet_now = pet(&colony, id);
+        let far = (pet_now.x + colony.config().sniff_distance + 50.0, pet_now.y - 40.0);
+        wiggle(&mut colony, far, 0.5);
+        assert_eq!(pet(&colony, id).behavior, Behavior::Idle);
+
+        // 세워 둔 커서 옆으로 펫이 와도 반응하지 않는다.
+        let patience = colony.config().petting_patience;
+        hover(&mut colony, Some(far), patience + 0.1);
+        colony.pets[0].x = far.0 - 70.0;
+        hover(&mut colony, Some(far), 0.5);
+        assert_eq!(pet(&colony, id).behavior, Behavior::Idle);
+    }
+
+    #[test]
+    fn clicking_a_grounded_pet_startles_it() {
+        let (mut colony, id, _) = landed_pet();
+        assert!(colony.poke(id));
+        assert_eq!(pet(&colony, id).behavior, Behavior::Poked);
+        colony.pets[0].footing = Footing::Airborne { vx: 0.0, vy: 0.0 };
+        assert!(!colony.poke(id));
     }
 
     #[test]

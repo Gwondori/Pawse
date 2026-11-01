@@ -32,6 +32,7 @@ const POSE_STRETCH: Record<PetPose, number> = {
     doze: 0.85,
     sleep: 0.7,
     roll: 0.7,
+    poked: 1.15,
 };
 
 const SURFACE_STROKE: Record<SurfaceKind, string> = {

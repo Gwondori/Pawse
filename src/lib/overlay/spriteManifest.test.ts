@@ -41,9 +41,10 @@ const SPRITES_DIR = resolve(__dirname, "../../../public/sprites");
 
 // 시뮬레이션이 자세를 유지하는 시간. src-tauri/src/pet/model/config.rs 의 SimConfig 기본값과 같다.
 // 그림의 칸 수나 fps를 바꾸면 이 값들과 SimConfig를 함께 고친다.
-// 잔동작은 fidget_seconds 동안 유지한다.
+// 잔동작은 fidget_seconds 동안, 찔려서 뛰는 동작은 poked_seconds 동안 유지한다.
 const FIDGET_POSES = ["look", "sniff", "groom"] as const;
 const FIDGET_SECONDS = 4;
+const POKED_SECONDS = 3.25;
 // 앉거나 누워 쉬는 시간은 lounge_time.min 이상이다. 앉거나 눕는 intro가 이보다 충분히 짧아야 한다.
 const LOUNGE_POSES = ["doze", "sleep", "roll"] as const;
 const LOUNGE_MIN_SECONDS = 8;
@@ -114,9 +115,9 @@ describe("parseManifest", () => {
         expect(parseManifest({ ...VALID, poses }).poses.petted).toMatchObject({ intro: [5], frames: [6] });
     });
 
-    it("draws the fidget and lounge poses like idle when the art has none", () => {
+    it("draws the fidget, lounge and poked poses like idle when the art has none", () => {
         const manifest = parseManifest(VALID);
-        for (const pose of [...FIDGET_POSES, ...LOUNGE_POSES]) {
+        for (const pose of [...FIDGET_POSES, ...LOUNGE_POSES, "poked" as const]) {
             expect(manifest.poses[pose]).toEqual(manifest.poses.idle);
         }
         const poses = { ...VALID.poses, sniff: { sheet: "main", frames: [4, 5], fps: 4 } };
@@ -170,11 +171,12 @@ describe("bundled sprites", () => {
         }
     });
 
-    it("play each fidget exactly as long as the simulation holds it", () => {
-        for (const pose of FIDGET_POSES) {
+    it("play each one-shot move exactly as long as the simulation holds it", () => {
+        const expected: [PetPose, number][] = [...FIDGET_POSES.map((pose): [PetPose, number] => [pose, FIDGET_SECONDS]), ["poked", POKED_SECONDS]];
+        for (const [pose, length] of expected) {
             const animation = manifest.poses[pose];
             const seconds = (animation.intro.length + animation.frames.length) / (animation.fps ?? Number.NaN);
-            expect({ pose, seconds }).toEqual({ pose, seconds: FIDGET_SECONDS });
+            expect({ pose, seconds }).toEqual({ pose, seconds: length });
         }
     });
 

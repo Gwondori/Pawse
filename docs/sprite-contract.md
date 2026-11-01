@@ -31,7 +31,7 @@
 | `sheets` | 시트 이름 → `{ url, columns, rows, cellWidth, cellHeight, anchorX, anchorY }`. 이미지 크기는 칸 크기 × 칸 수와 같아야 한다 |
 | `cellWidth`, `cellHeight` | 칸 하나의 크기(px). 시트에 적지 않으면 최상위 값을 쓴다 |
 | `anchorX`, `anchorY` | 칸 안에서 발 중앙의 위치(px). 시트에 적지 않으면 최상위 값을 쓴다 |
-| `poses` | 자세 → 애니메이션. `idle`, `walk`, `fall`, `held`는 반드시 있어야 한다. `petted`(커서가 몸 위에 머물러 쓰다듬어지는 중), 잔동작 `look`(둘러보기), `sniff`(킁킁거리기), `groom`(귀 닦기), 앉거나 누워 쉬는 `doze`(앉아 졸기), `sleep`(엎드려 자기), `roll`(배를 보이고 뒹굴기)은 없으면 `idle`로 그린다 |
+| `poses` | 자세 → 애니메이션. `idle`, `walk`, `fall`, `held`는 반드시 있어야 한다. `petted`(커서가 몸 위에 머물러 쓰다듬어지는 중), 잔동작 `look`(둘러보기), `sniff`(킁킁거리기), `groom`(귀 닦기), 앉거나 누워 쉬는 `doze`(앉아 졸기), `sleep`(엎드려 자기), `roll`(배를 보이고 뒹굴기), 클릭에 놀라 뛰는 `poked`는 없으면 `idle`로 그린다 |
 
 애니메이션은 `{ sheet, intro, frames, outro, fps | stepRatio, anchorX, anchorY }` 이다.
 
@@ -54,6 +54,8 @@
 - 잔동작(`look`, `sniff`, `groom`)은 쉬는 동안 한 번씩 하는 동작이다. 서 있는 자세로 시작해 서 있는 자세로 끝나는 칸을 적는다.
   시뮬레이션이 잔동작을 정해진 시간(`SimConfig::fidget_seconds`) 동안 유지하므로, 칸 수 / `fps`를 그 시간에 맞춘다.
   길이가 짧으면 동작이 한 바퀴 더 돌고, 길면 중간에 잘린다.
+- `poked`(클릭에 놀라 뛰기)도 서 있는 자세로 시작해 서 있는 자세로 끝나는 한 번 재생 동작이다. 길이를 `SimConfig::poked_seconds`에 맞춘다.
+  제자리에서 뛰어오르는 칸은 칸 안에 뜬 높이 그대로 그리면 된다. 발 위치(anchor)는 바닥에 있는 칸 기준이다.
 - 앉거나 눕는 자세(`doze`, `sleep`, `roll`)는 `intro`로 앉거나 눕고, `frames`를 반복하다가, `outro`로 일어난다.
   쉬는 시간은 8초 이상(`SimConfig::lounge_time`)이므로 `intro`는 그보다 충분히 짧게 한다.
 
@@ -75,9 +77,10 @@
 | `petted` | `happy-petting-reaction` | 1~5로 눈을 감고, 6~23을 반복한다. 끝날 때 26~29로 눈을 뜬다 (8fps) |
 | `doze` | `sitting-doze-idle` | 0~12로 앉아 졸기 시작, 13~17 왕복(꾸벅꾸벅) 6번 뒤 18~31(화들짝 깼다가 다시 졺)을 반복. 끝날 때 18~24로 깨고 4~0으로 일어선다 (8fps) |
 | `sleep` | `sleep-prone-anim` | 0~15로 엎드리고, 16~31(zzz)을 반복. 끝날 때 15~0을 거꾸로 재생해 일어선다 (8fps) |
+| `poked` | `poke-jump-reaction` | 2~27 (8fps, 3.25초. 움찔, 놀람 표시, 웅크렸다가 제자리에서 뛰어올라 착지) |
 | `roll` | `ground-roll-over` | 0~7로 벌러덩 눕고, 8~31(버둥, 데굴)을 반복. 끝날 때 5~0을 거꾸로 재생해 일어선다 (8fps) |
 | `look` | `idle-look-around` | 0~31 (8fps, 4초. 위·뒤, 반대쪽을 둘러본다) |
-| `sniff` | `sniff-idle-motion` | 0~31 (8fps, 4초. 코를 들고 킁킁거린다). `idle/`의 파일을 쓴다 |
+| `sniff` | `sniff-idle-motion` | 0~31 (8fps, 4초. 코를 들고 킁킁거린다. 커서가 가까이 올 때도 쓴다). `idle/`의 파일을 쓴다 |
 | `groom` | `ear-clean-idle` | 0~31 (8fps, 4초. 귀를 내려 앞발로 닦는다) |
 
 ## 확인 방법

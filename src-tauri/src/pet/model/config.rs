@@ -66,8 +66,15 @@ pub struct SimConfig {
     pub petting_delay: f64,
     /// 커서가 떠난 뒤에도 쓰다듬어지던 자세로 남아 있는 시간(초).
     pub petting_linger: f64,
-    /// 커서가 이만큼 움직이지 않으면 쓰다듬기를 그만둔다(초). 세워 둔 커서 밑에 펫이 붙잡혀 있지 않게 한다.
+    /// 커서가 이만큼 움직이지 않으면 쓰다듬기를 그만두고, 가까이 있어도 킁킁거리지 않는다(초).
+    /// 세워 둔 커서 밑에 펫이 붙잡혀 있거나, 세워 둔 커서에 계속 반응하지 않게 한다.
     pub petting_patience: f64,
+    /// 커서가 몸 중심에서 이 거리(point) 안으로 오면 커서 쪽을 보고 킁킁거린다. 몸 위는 쓰다듬기라서 빠진다.
+    pub sniff_distance: f64,
+    /// 커서를 한 번 킁킁거린 뒤 다시 반응하기까지 기다리는 시간(초).
+    pub sniff_cooldown: f64,
+    /// 클릭에 놀라 뛰어오르는 동작의 길이(초). sprite.json poked의 칸 수 / fps로 맞춘다.
+    pub poked_seconds: f64,
     /// 가장 낮은 화면 아래로 이만큼 더 떨어지면 길을 잃은 것으로 보고 다시 떨어뜨린다.
     pub rescue_margin: f64,
     /// 처음 실행할 때 데려오는 펫 수.
@@ -103,6 +110,10 @@ impl Default for SimConfig {
             petting_delay: 0.3,
             petting_linger: 0.8,
             petting_patience: 3.0,
+            sniff_distance: 110.0,
+            sniff_cooldown: 20.0,
+            // 토끼 찔림 점프 그림(poke-jump-reaction) 2~27번 26칸 / 8fps.
+            poked_seconds: 3.25,
             rescue_margin: 400.0,
             initial_population: 1,
         }
