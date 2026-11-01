@@ -36,7 +36,8 @@ tauri-plugin-dialog = "2"
 [target.'cfg(target_os = "ios")'.dependencies]
 oslog = "0.2"
 
-# macOS: 창 목록 조회(CGWindowListCopyWindowInfo). tao와 같은 버전대를 사용한다.
+# macOS: 창 목록 조회(CGWindowListCopyWindowInfo), 오버레이 창 설정(Objective-C 메시지). tao와 같은 버전대를 사용한다.
 [target.'cfg(target_os = "macos")'.dependencies]
 core-graphics = "0.25"
 core-foundation = "0.10"
+objc2 = "0.6"

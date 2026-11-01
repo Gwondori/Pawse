@@ -33,9 +33,42 @@ pub fn open_overlays(app: &AppHandle, monitors: &[MonitorArea]) -> tauri::Result
             .focusable(false)
             .build()?;
         window.set_ignore_cursor_events(true)?;
+        #[cfg(target_os = "macos")]
+        prevent_activation(&window);
         overlays.push(OverlayBinding { label, monitor: monitor.clone() });
     }
     Ok(overlays)
+}
+
+/// macOS: 오버레이를 클릭하거나 끌어도 앱이 활성화되지 않게 한다. 쓰던 창의 키보드 포커스가 남는다.
+/// 키 창이 될 수 없는 창(focusable(false))이라도 비활성 앱의 창을 누르면 macOS가 앱을 활성화하기 때문이다.
+/// 비활성화 패널(NSPanel)이 쓰는 비공개 메서드 _setPreventsActivation: 으로 막는다. 메서드가 없는 macOS에서는 경고만 남긴다.
+/// Windows는 tao가 focusable(false)인 창에 WS_EX_NOACTIVATE를 붙여 따로 할 일이 없다.
+#[cfg(target_os = "macos")]
+fn prevent_activation(window: &tauri::WebviewWindow) {
+    use objc2::runtime::AnyObject;
+    use objc2::{msg_send, sel};
+
+    let ns_window = match window.ns_window()
+    {
+        Ok(pointer) => pointer.cast::<AnyObject>(),
+        Err(error) =>
+        {
+            log::warn!("오버레이 {} 의 NSWindow를 얻지 못했다: {}", window.label(), error);
+            return;
+        }
+    };
+    // SAFETY: tauri가 돌려준 살아 있는 NSWindow 포인터이고, 창을 만든 메인 스레드에서 부른다.
+    let Some(ns_window) = (unsafe { ns_window.as_ref() }) else {
+        return;
+    };
+    let supported: bool = unsafe { msg_send![ns_window, respondsToSelector: sel!(_setPreventsActivation:)] };
+    if !supported
+    {
+        log::warn!("이 macOS에는 _setPreventsActivation: 이 없어 펫을 누르면 포커스가 넘어갈 수 있다.");
+        return;
+    }
+    let _: () = unsafe { msg_send![ns_window, _setPreventsActivation: true] };
 }
 
 /// 창의 마우스 통과 설정으로 오버레이의 입력 수신 여부를 바꾸는 OverlayInput 구현.
