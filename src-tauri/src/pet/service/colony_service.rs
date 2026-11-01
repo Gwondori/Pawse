@@ -5,6 +5,7 @@ use rand::SeedableRng;
 
 use crate::pet::model::config::SimConfig;
 use crate::pet::model::pet::{Behavior, Footing, Pet};
+use crate::pet::service::stroke_service::StrokeTracker;
 use crate::pet::service::{behavior_service, lifecycle_service, physics_service};
 use crate::world::model::dto::{MonitorArea, Surface};
 
@@ -16,19 +17,18 @@ pub struct Colony {
     monitors: Vec<MonitorArea>,
     surfaces: Vec<Surface>,
     pets: Vec<Pet>,
-    /// 버튼을 누르지 않은 커서의 전역 위치. 펫 위에 머물면 쓰다듬는 것으로 본다.
+    /// 버튼을 누르지 않은 커서의 전역 위치. 펫 머리 위를 왔다 갔다 하면 쓰다듬는 것으로 본다.
     cursor: Option<(f64, f64)>,
     /// 커서가 마지막으로 움직인 뒤 지난 시간(초).
     cursor_still: f64,
-    /// 커서 아래에 있는 발판 위의 펫 ID와, 커서가 그 위에 머문 시간(초).
-    hover: Option<(u64, f64)>,
+    strokes: StrokeTracker,
     next_id: u64,
     rng: StdRng,
 }
 
 impl Colony {
     pub fn new(config: SimConfig, monitors: Vec<MonitorArea>, seed: u64) -> Self {
-        Self { config, monitors, surfaces: Vec::new(), pets: Vec::new(), cursor: None, cursor_still: 0.0, hover: None, next_id: 1, rng: StdRng::seed_from_u64(seed) }
+        Self { config, monitors, surfaces: Vec::new(), pets: Vec::new(), cursor: None, cursor_still: 0.0, strokes: StrokeTracker::default(), next_id: 1, rng: StdRng::seed_from_u64(seed) }
     }
 
     pub fn config(&self) -> &SimConfig {
@@ -98,35 +98,25 @@ impl Colony {
         }
     }
 
-    /// 사람이 쓰고 있는 커서의 위치. petting_patience 동안 움직이지 않았으면(커서를 세워 두고 다른 일을 하는 중) None이다.
+    /// 사람이 쓰고 있는 커서의 위치. cursor_patience 동안 움직이지 않았으면(커서를 세워 두고 다른 일을 하는 중) None이다.
     fn attentive_cursor(&self) -> Option<(f64, f64)> {
-        self.cursor.filter(|_| self.cursor_still < self.config.petting_patience)
+        self.cursor.filter(|_| self.cursor_still < self.config.cursor_patience)
     }
 
-    /// 커서가 발판 위의 펫에 petting_delay 동안 머물면 그 펫을 쓰다듬는다.
+    /// 커서가 발판 위 펫의 머리 위를 왔다 갔다 하면 그 펫을 쓰다듬는다. 판정은 StrokeTracker가 한다.
     fn update_petting(&mut self, dt: f64) {
         self.cursor_still += dt;
-        let target = self.attentive_cursor().and_then(|(x, y)| self.grounded_pet_at(x, y));
-        self.hover = match (self.hover, target)
-        {
-            (Some((id, dwell)), Some(target)) if id == target => Some((id, dwell + dt)),
-            (_, target) => target.map(|id| (id, 0.0)),
-        };
-        let Some((id, dwell)) = self.hover else {
+        let target = self.cursor.and_then(|(x, y)| self.grounded_head_at(x, y).map(|id| (id, x, y)));
+        let Some(id) = self.strokes.update(target, dt, &self.config) else {
             return;
         };
-        if dwell < self.config.petting_delay
-        {
-            return;
-        }
         if let Some(pet) = self.pets.iter_mut().find(|pet| pet.id == id)
         {
             behavior_service::stroke(pet, &self.config);
         }
     }
 
-    /// 커서가 발판 위의 펫 가까이(sniff_distance) 오면 펫이 커서 쪽을 보고 킁킁거린다.
-    /// 커서가 몸 위에 있으면 쓰다듬기라서 반응하지 않는다.
+    /// 커서가 발판 위의 펫 가까이(sniff_distance, 몸 위 포함) 오면 펫이 커서 쪽을 보고 킁킁거린다.
     fn update_curiosity(&mut self, dt: f64) {
         let cursor = self.attentive_cursor();
         let Colony { config, pets, .. } = self;
@@ -139,19 +129,17 @@ impl Colony {
         };
         for pet in pets.iter_mut().filter(|pet| pet.is_grounded() && pet.curiosity_cooldown <= 0.0)
         {
-            let body = lifecycle_service::body_rect(pet, config);
-            let center_y = pet.y - body.height / 2.0;
-            if !body.contains(x, y) && (x - pet.x).hypot(y - center_y) <= config.sniff_distance
+            let center_y = pet.y - config.body_size / 2.0;
+            if (x - pet.x).hypot(y - center_y) <= config.sniff_distance
             {
                 behavior_service::sniff_at(pet, x, config);
             }
         }
     }
 
-    /// (x, y)에서 맨 위에 그려지는 펫이 발판 위에 있으면 그 ID를 반환한다.
-    fn grounded_pet_at(&self, x: f64, y: f64) -> Option<u64> {
-        let id = self.pet_at(x, y)?;
-        self.pets.iter().find(|pet| pet.id == id && pet.is_grounded()).map(|pet| pet.id)
+    /// (x, y)에 머리(귀 포함)가 있는 발판 위의 펫 중 맨 위에 그려지는 개체의 ID를 반환한다.
+    fn grounded_head_at(&self, x: f64, y: f64) -> Option<u64> {
+        self.pets.iter().rev().find(|pet| pet.is_grounded() && lifecycle_service::head_rect(pet, &self.config).contains(x, y)).map(|pet| pet.id)
     }
 
     /// (x, y)를 덮고 있는 펫 중 맨 위에 그려지는 개체의 ID를 반환한다. 목록의 뒤쪽 개체가 위에 그려진다.
@@ -344,65 +332,89 @@ mod tests {
         }
     }
 
+    /// 그냥 서 있는(오래 서 있도록 둔) 펫 한 마리.
+    fn standing_pet() -> (Colony, u64) {
+        let (mut colony, id, _) = landed_pet();
+        colony.pets[0].x = 300.0;
+        colony.pets[0].behavior = Behavior::Idle;
+        colony.pets[0].behavior_left = 30.0;
+        (colony, id)
+    }
+
+    /// 펫 머리(귀 포함) 영역의 가운데.
+    fn head_center(colony: &Colony, id: u64) -> (f64, f64) {
+        let head = lifecycle_service::head_rect(&pet(colony, id), colony.config());
+        (head.x + head.width / 2.0, head.y + head.height / 2.0)
+    }
+
+    /// 커서로 point를 가운데 두고 가로 ±10pt를 한 틱에 2pt씩 왔다 갔다 하며 seconds 동안 진행한다.
+    fn stroke_at(colony: &mut Colony, point: (f64, f64), seconds: f64) {
+        for tick in 0..(seconds / DT).round() as usize
+        {
+            let phase = (tick % 20) as f64;
+            let offset = if phase < 10.0 { phase * 2.0 - 10.0 } else { 30.0 - phase * 2.0 };
+            colony.set_cursor(Some((point.0 + offset, point.1)));
+            colony.tick(DT);
+        }
+    }
+
     #[test]
-    fn resting_the_cursor_on_a_pet_pets_it() {
-        let (mut colony, id, point) = landed_pet();
-        hover(&mut colony, Some(point), 0.2);
-        assert_ne!(pet(&colony, id).behavior, Behavior::Petted);
-        hover(&mut colony, Some(point), 0.2);
+    fn stroking_the_head_back_and_forth_pets_it() {
+        let (mut colony, id) = standing_pet();
+        let head = head_center(&colony, id);
+        stroke_at(&mut colony, head, 0.5);
         assert_eq!(pet(&colony, id).behavior, Behavior::Petted);
     }
 
     #[test]
-    fn petted_pet_stays_put_and_carries_on_after_the_cursor_leaves() {
-        let (mut colony, id, point) = landed_pet();
+    fn resting_the_cursor_on_a_pet_only_makes_it_sniff() {
+        let (mut colony, id) = standing_pet();
+        let head = head_center(&colony, id);
+        hover(&mut colony, Some(head), 2.0);
+        assert_eq!(pet(&colony, id).behavior, Behavior::Fidget(Fidget::Sniff));
+    }
+
+    #[test]
+    fn stroking_the_back_is_not_petting() {
+        let (mut colony, id) = standing_pet();
+        let standing = pet(&colony, id);
+        // 엉덩이 쪽(바라보는 반대쪽 아래)
+        let back = (standing.x - standing.facing.sign() * 30.0, standing.y - 15.0);
+        stroke_at(&mut colony, back, 1.0);
+        assert_ne!(pet(&colony, id).behavior, Behavior::Petted);
+    }
+
+    #[test]
+    fn petted_pet_stays_put_and_carries_on_after_the_strokes_stop() {
+        let (mut colony, id) = standing_pet();
         colony.pets[0].behavior = Behavior::Walk;
-        colony.pets[0].behavior_left = 10.0;
-        hover(&mut colony, Some(point), 0.4);
+        let head = head_center(&colony, id);
+        stroke_at(&mut colony, head, 0.5);
         let x = pet(&colony, id).x;
-        hover(&mut colony, Some(point), 1.0);
+        stroke_at(&mut colony, head, 1.0);
         assert_eq!(pet(&colony, id).behavior, Behavior::Petted);
         assert_eq!(pet(&colony, id).x, x);
         let linger = colony.config().petting_linger;
         hover(&mut colony, None, linger / 2.0);
         assert_eq!(pet(&colony, id).behavior, Behavior::Petted);
         hover(&mut colony, None, linger);
-        assert_ne!(pet(&colony, id).behavior, Behavior::Petted);
+        assert_eq!(pet(&colony, id).behavior, Behavior::Outro(Outro::Petted));
     }
 
     #[test]
-    fn a_cursor_left_still_does_not_hold_the_pet() {
-        let (mut colony, id, point) = landed_pet();
-        let (patience, linger) = (colony.config().petting_patience, colony.config().petting_linger);
-        hover(&mut colony, Some(point), patience + linger + 0.1);
-        assert_ne!(pet(&colony, id).behavior, Behavior::Petted);
-
-        // 세워 둔 커서 밑으로 펫이 걸어 들어와도 쓰다듬지 않는다.
-        let (mut colony, id, point) = landed_pet();
-        let parked = (if point.0 < 500.0 { point.0 + 300.0 } else { point.0 - 300.0 }, point.1);
-        hover(&mut colony, Some(parked), patience + 0.1);
-        colony.pets[0].x = parked.0;
-        hover(&mut colony, Some(parked), 1.0);
-        assert_ne!(pet(&colony, id).behavior, Behavior::Petted);
-    }
-
-    #[test]
-    fn resting_the_cursor_on_a_lounging_pet_wakes_it_and_then_pets_it() {
-        let (mut colony, id, point) = landed_pet();
+    fn stroking_a_lounging_pet_wakes_it_and_then_pets_it() {
+        let (mut colony, id) = standing_pet();
         colony.pets[0].behavior = Behavior::Lounge(Lounge::Doze);
-        colony.pets[0].behavior_left = 30.0;
-        hover(&mut colony, Some(point), 0.4);
+        let head = head_center(&colony, id);
+        // 올려 두기만 해서는 깨지 않는다.
+        hover(&mut colony, Some(head), 1.0);
+        assert_eq!(pet(&colony, id).behavior, Behavior::Lounge(Lounge::Doze));
+        stroke_at(&mut colony, head, 0.5);
         assert_eq!(pet(&colony, id).behavior, Behavior::Outro(Outro::Lounge(Lounge::Doze)));
 
-        // 커서를 조금씩 움직여 쓰다듬는 중으로 두고, 다 일어나면 쓰다듬어진다.
+        // 일어나는 동안에도 계속 쓰다듬고 있으면, 다 일어난 뒤 쓰다듬어진다.
         let outro = colony.config().doze_outro_seconds;
-        let mut wiggled = point;
-        for _ in 0..((outro + 0.2) / DT).round() as usize
-        {
-            wiggled.0 += if wiggled.0 > point.0 { -1.0 } else { 1.0 };
-            colony.set_cursor(Some(wiggled));
-            colony.tick(DT);
-        }
+        stroke_at(&mut colony, head, outro + 0.2);
         assert_eq!(pet(&colony, id).behavior, Behavior::Petted);
     }
 
@@ -422,7 +434,7 @@ mod tests {
         colony.pets[0].behavior = Behavior::Idle;
         colony.pets[0].behavior_left = 30.0;
         let pet_now = pet(&colony, id);
-        // 몸 옆 가까운 곳(몸 위는 아님)
+        // 몸 옆 가까운 곳
         let near = (pet_now.x + 70.0, pet_now.y - 40.0);
         wiggle(&mut colony, near, 0.1);
         let sniffing = pet(&colony, id);
@@ -450,7 +462,7 @@ mod tests {
         assert_eq!(pet(&colony, id).behavior, Behavior::Idle);
 
         // 세워 둔 커서 옆으로 펫이 와도 반응하지 않는다.
-        let patience = colony.config().petting_patience;
+        let patience = colony.config().cursor_patience;
         hover(&mut colony, Some(far), patience + 0.1);
         colony.pets[0].x = far.0 - 70.0;
         hover(&mut colony, Some(far), 0.5);
@@ -468,11 +480,22 @@ mod tests {
 
     #[test]
     fn falling_pets_are_not_petted() {
-        let (mut colony, id, point) = landed_pet();
-        colony.pets[0].footing = Footing::Airborne { vx: 0.0, vy: 0.0 };
-        colony.set_cursor(Some(point));
-        colony.update_petting(1.0);
-        colony.update_petting(1.0);
-        assert_ne!(pet(&colony, id).behavior, Behavior::Petted);
+        // 발판 위에 있었다면 쓰다듬기가 되는 커서 경로다.
+        let strokes = [-10.0, 0.0, 10.0, 0.0, -10.0, 0.0, 10.0];
+        for grounded in [true, false]
+        {
+            let (mut colony, id) = standing_pet();
+            let head = head_center(&colony, id);
+            if !grounded
+            {
+                colony.pets[0].footing = Footing::Airborne { vx: 0.0, vy: 0.0 };
+            }
+            for offset in strokes
+            {
+                colony.set_cursor(Some((head.0 + offset, head.1)));
+                colony.update_petting(DT);
+            }
+            assert_eq!(pet(&colony, id).behavior == Behavior::Petted, grounded);
+        }
     }
 }

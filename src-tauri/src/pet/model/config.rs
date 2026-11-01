@@ -24,6 +24,16 @@ impl SecondsRange {
     }
 }
 
+/// 머리(귀 포함)가 차지하는 영역. 발 위치 기준이고 값은 몸 가로폭 대비 비율이다.
+/// front는 바라보는 쪽, back은 반대쪽으로 뻗은 거리, top과 bottom은 발에서 위로 잰 윗변과 아랫변의 높이이다.
+#[derive(Debug, Clone, Copy)]
+pub struct HeadArea {
+    pub front: f64,
+    pub back: f64,
+    pub top: f64,
+    pub bottom: f64,
+}
+
 /// 시뮬레이션 수치 모음. 거리 단위는 point, 시간 단위는 초이다.
 #[derive(Debug, Clone)]
 pub struct SimConfig {
@@ -80,14 +90,20 @@ pub struct SimConfig {
     pub roll_outro_seconds: f64,
     /// 발판 가장자리에 닿았을 때 뛰어내릴 확률(나머지는 돌아선다).
     pub edge_drop_chance: f64,
-    /// 커서가 몸 위에 이만큼 머물러야 쓰다듬는 것으로 본다(초). 커서가 지나가기만 할 때는 반응하지 않는다.
-    pub petting_delay: f64,
-    /// 커서가 떠난 뒤에도 쓰다듬어지던 자세로 남아 있는 시간(초).
+    /// 머리(귀 포함)가 차지하는 영역. 쓰다듬기는 커서가 이 안에서 왔다 갔다 할 때만 된다.
+    pub head_area: HeadArea,
+    /// 쓰다듬는 몸짓: 커서가 머리 위에서 한 방향으로 stroke_min_travel(point) 넘게 움직였다가 방향을 바꾸는 것을
+    /// stroke_turns번 하면 쓰다듬기로 본다. 커서를 올려 두거나 한 번 지나가기만 해서는 쓰다듬지 않는다.
+    pub stroke_min_travel: f64,
+    pub stroke_turns: u32,
+    /// 쓰다듬다가 커서가 이 시간(초) 넘게 멈추면 그만둔 것으로 보고 처음부터 다시 센다.
+    pub stroke_pause: f64,
+    /// 쓰다듬기를 그만둔 뒤에도 쓰다듬어지던 자세로 남아 있는 시간(초).
     pub petting_linger: f64,
-    /// 커서가 이만큼 움직이지 않으면 쓰다듬기를 그만두고, 가까이 있어도 킁킁거리지 않는다(초).
-    /// 세워 둔 커서 밑에 펫이 붙잡혀 있거나, 세워 둔 커서에 계속 반응하지 않게 한다.
-    pub petting_patience: f64,
-    /// 커서가 몸 중심에서 이 거리(point) 안으로 오면 커서 쪽을 보고 킁킁거린다. 몸 위는 쓰다듬기라서 빠진다.
+    /// 커서가 이만큼 움직이지 않으면 사람이 쓰고 있지 않은 것으로 보고 가까이 있어도 킁킁거리지 않는다(초).
+    /// 세워 둔 커서에 계속 반응하지 않게 한다.
+    pub cursor_patience: f64,
+    /// 커서가 몸 중심에서 이 거리(point) 안으로 오면(몸 위 포함) 커서 쪽을 보고 킁킁거린다.
     pub sniff_distance: f64,
     /// 커서를 한 번 킁킁거린 뒤 다시 반응하기까지 기다리는 시간(초).
     pub sniff_cooldown: f64,
@@ -139,9 +155,13 @@ impl Default for SimConfig {
             sleep_outro_seconds: 2.0,
             roll_outro_seconds: 0.75,
             edge_drop_chance: 0.35,
-            petting_delay: 0.3,
+            // 토끼 서 있는 그림에서 머리와 귀는 발에서 앞으로 0.45, 뒤로 0.23, 위로 0.5~1.55 몸폭 범위에 있다. 조금 넉넉히 잡았다.
+            head_area: HeadArea { front: 0.5, back: 0.25, top: 1.5, bottom: 0.45 },
+            stroke_min_travel: 6.0,
+            stroke_turns: 2,
+            stroke_pause: 0.4,
             petting_linger: 0.8,
-            petting_patience: 3.0,
+            cursor_patience: 3.0,
             sniff_distance: 110.0,
             sniff_cooldown: 20.0,
             // 토끼 찔림 점프 그림(poke-jump-reaction) 2~27번 26칸 / 8fps.

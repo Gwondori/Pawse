@@ -239,20 +239,23 @@ mod tests {
     }
 
     #[test]
-    fn resting_cursor_pets_but_a_pressed_one_does_not() {
-        let (mut colony, x, y) = landed_colony();
+    fn stroking_pets_but_not_with_a_button_pressed() {
+        let (mut colony, x, _) = landed_colony();
+        // 머리 높이(발에서 위로 70pt)에서 가로로 왔다 갔다 한다.
+        let head_y = colony.pets()[0].y - 70.0;
+        let strokes = [-10.0, 0.0, 10.0, 0.0, -10.0, 0.0, 10.0, 0.0];
         let mut tracker = PointerTracker::default();
-        // 다른 곳을 누른 채 끌고 와서 펫 위에 머물러도 쓰다듬지 않는다.
-        tracker.update(&mut colony, pointer(x, y - 200.0, true), DT);
-        for _ in 0..30
+        // 다른 곳을 누른 채 끌고 와서 머리 위를 왔다 갔다 해도 쓰다듬지 않는다.
+        tracker.update(&mut colony, pointer(x, head_y - 200.0, true), DT);
+        for offset in strokes
         {
-            tracker.update(&mut colony, pointer(x, y, true), DT);
+            tracker.update(&mut colony, pointer(x + offset, head_y, true), DT);
             colony.tick(DT);
         }
         assert_ne!(colony.pets()[0].behavior, Behavior::Petted);
-        for _ in 0..30
+        for offset in strokes
         {
-            tracker.update(&mut colony, pointer(x, y, false), DT);
+            tracker.update(&mut colony, pointer(x + offset, head_y, false), DT);
             colony.tick(DT);
         }
         assert_eq!(colony.pets()[0].behavior, Behavior::Petted);

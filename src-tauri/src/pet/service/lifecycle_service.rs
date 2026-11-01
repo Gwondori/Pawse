@@ -14,6 +14,15 @@ pub fn body_rect(pet: &Pet, config: &SimConfig) -> Rect {
     Rect::new(pet.x - size / 2.0, pet.y - size, size, size)
 }
 
+/// 머리(귀 포함)가 차지하는 영역(전역 point). 바라보는 쪽이 앞이다.
+pub fn head_rect(pet: &Pet, config: &SimConfig) -> Rect {
+    let size = config.body_size;
+    let head = &config.head_area;
+    let front = pet.x + pet.facing.sign() * head.front * size;
+    let back = pet.x - pet.facing.sign() * head.back * size;
+    Rect::new(front.min(back), pet.y - head.top * size, (front - back).abs(), (head.top - head.bottom) * size)
+}
+
 /// 걷는 속도(point/s). 보폭이 몸 크기에 비례하므로 발이 바닥에서 미끄러지지 않는다.
 pub fn walk_speed(config: &SimConfig) -> f64 {
     stride_speed(config, config.walk_stride_ratio, config.walk_cycle_seconds)
