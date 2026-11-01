@@ -92,4 +92,15 @@ RUN if [ "$(uname -m)" = "x86_64" ]; then \
 
 ENV PATH=/root/.cache/tauri:$PATH
 
+# The NSIS installer template of Tauri CLI 2.12 includes Win\RestartManager.nsh,
+# which NSIS ships from 3.09 on, while bookworm's nsis package is 3.08
+# ("!include: could not find"). The header is taken from the NSIS 3.11 sources
+# and checked against its hash. It only builds on LogicLib.nsh, Util.nsh and
+# the System plugin, which 3.08 already has.
+ARG NSIS_RESTART_MANAGER=https://raw.githubusercontent.com/kichik/nsis/v311/Include/Win/RestartManager.nsh
+ARG NSIS_RESTART_MANAGER_SHA256=67149978412da9b283e2e1abe48a360093df9caf6363373e2cabe463978b7c0e
+
+RUN curl --proto '=https' --tlsv1.2 -fsSL -o /usr/share/nsis/Include/Win/RestartManager.nsh "$NSIS_RESTART_MANAGER" \
+    && echo "$NSIS_RESTART_MANAGER_SHA256  /usr/share/nsis/Include/Win/RestartManager.nsh" | sha256sum -c -
+
 WORKDIR /work

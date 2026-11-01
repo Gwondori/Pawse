@@ -68,6 +68,8 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 - vitest 환경(happy-dom)에서는 `import.meta.url`이 파일 URL이 아니다. 테스트에서 파일을 읽을 때는 `__dirname`을 기준으로 한다.
 - 프로젝트는 외장 디스크(`/Volumes/Storage-01`)에 있다. 작업 중 디스크가 분리된 적이 있으니, "Device not configured" 같은 오류가 나면 마운트부터 확인한다.
 - docker 컨테이너 빌드(`scripts/lib/docker.mjs`)는 프로젝트 전체를 tar로 보내서 `assets/`(약 39MB)도 함께 넘어간다. 결과물에는 영향이 없다.
+- 빌드 이미지(`docker/Dockerfile`, Debian bookworm)의 NSIS는 3.08인데 Tauri CLI 2.12의 설치 파일 템플릿은 3.09부터 있는 `Win\RestartManager.nsh`를 쓴다.
+  그 헤더만 NSIS 3.11 소스에서 받아 해시를 확인하고 넣는다. 템플릿 저장소(tauri-mantine-template)의 Dockerfile에는 아직 이 수정이 없다.
 
 ## 자세와 행동을 늘릴 때
 
@@ -238,7 +240,10 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 1. 실제 앱에서 눈으로 확인하고 수치를 다듬는다. 시트는 모두 행동으로 연결했다(사용자의 처음 목표: "동작을 여러 개 두어 자연스럽게").
    위 "현재 상태"의 확인하지 못한 목록을 본다. 수치는 대부분 `SimConfig`에 있고, 그림 길이와 묶인 값은 테스트가 짝을 검사한다.
    - (선택) 잡을 때 들리는 칸(drag-and-drop 2~6)과 놓은 뒤 내려오는 칸(18~27)은 아직 쓰지 않는다.
-2. Windows 실기 확인(회사에서 쓴다). 어댑터는 넣었고 컴파일까지만 확인했다. 빌드는 `npm run release -- --targets windows`(맥에서 교차 빌드) 또는 Windows에서 `npm run tauri dev`.
+2. Windows 실기 확인(회사에서 쓴다). 어댑터는 넣었고 맥에서 설치 파일까지 만들었다(2026-11-01, `release/pawse_0.1.0_x64-setup.exe`, 서명 없음).
+   빌드는 맥에서 `npm run release -- --targets windows`(colima 도커 컨테이너에서 cargo-xwin 교차 빌드, 캐시가 있으면 몇 분) 또는 Windows에서 `npm run tauri dev`.
+   - 설치 파일은 기본 설정이라 사용자 계정(`%LOCALAPPDATA%`)에 설치되고, WebView2가 없으면 처음 설치할 때 인터넷으로 받는다(폐쇄망 Windows 10은 막힐 수 있다).
+     서명이 없어서 SmartScreen 경고가 뜰 수 있다.
    - 펫이 창 윗변과 작업 표시줄 위에 서는지, 발판 표시(트레이)로 선이 창 테두리와 맞는지. 엉뚱한 투명 창이 발판이나 가림막이 되지 않는지.
    - 잡기, 클릭, 쓰다듬기, 킁킁. 펫을 누를 때 쓰던 창의 포커스가 남는지(`WS_EX_NOACTIVATE`), 펫이 없는 곳은 클릭이 아래 창으로 가는지.
    - 배율이 다른 모니터를 함께 쓸 때 오버레이 위치와 펫 위치.
