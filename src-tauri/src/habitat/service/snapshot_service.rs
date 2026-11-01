@@ -37,13 +37,14 @@ fn pet_view(pet: &Pet, origin: &Rect, config: &SimConfig) -> Option<PetView> {
     {
         Pose::Fall
     }
-    else if pet.behavior == Behavior::Walk
-    {
-        Pose::Walk
-    }
     else
     {
-        Pose::Idle
+        match pet.behavior
+        {
+            Behavior::Idle => Pose::Idle,
+            Behavior::Walk => Pose::Walk,
+            Behavior::Petted => Pose::Petted,
+        }
     };
     Some(PetView {
         id: pet.id,
@@ -129,6 +130,17 @@ mod tests {
         let pet = pet_at(1005.0, 500.0);
         let snapshot = build(&[pet], &[], &second_monitor(), &SimConfig::default(), false);
         assert_eq!(snapshot.pets.len(), 1);
+    }
+
+    #[test]
+    fn petted_pet_shows_the_petted_pose_while_on_the_ground() {
+        let mut pet = pet_at(1100.0, 500.0);
+        pet.behavior = Behavior::Petted;
+        let snapshot = build(std::slice::from_ref(&pet), &[], &second_monitor(), &SimConfig::default(), false);
+        assert_eq!(snapshot.pets[0].pose, Pose::Petted);
+        pet.footing = Footing::Airborne { vx: 0.0, vy: 100.0 };
+        let snapshot = build(&[pet], &[], &second_monitor(), &SimConfig::default(), false);
+        assert_eq!(snapshot.pets[0].pose, Pose::Fall);
     }
 
     #[test]

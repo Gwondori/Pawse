@@ -5,7 +5,12 @@ import type { PetPose } from "../../types/overlay";
 export const SPRITE_BASE_URL = "/sprites/";
 export const SPRITE_MANIFEST_URL = `${SPRITE_BASE_URL}sprite.json`;
 
-const POSES: PetPose[] = ["idle", "walk", "fall", "held"];
+// 반드시 있어야 하는 자세.
+const REQUIRED_POSES: PetPose[] = ["idle", "walk", "fall", "held"];
+// 없어도 되는 자세와, 없을 때 대신 그릴 자세.
+const OPTIONAL_POSES: Partial<Record<PetPose, PetPose>> = {
+    petted: "idle",
+};
 
 // 그림 속 동물이 바라보는 방향. 반대 방향은 코드가 좌우 반전으로 그린다.
 export type ArtFacing = "left" | "right";
@@ -27,6 +32,8 @@ export interface SpriteSheetInfo {
 // 한 자세의 애니메이션. fps가 있으면 시간에 따라, stepRatio가 있으면 이동 거리에 따라 프레임을 넘긴다.
 export interface SpriteAnimation {
     sheet: string;
+    // 자세가 시작될 때 한 번만 재생하는 칸 번호 목록. 끝나면 frames를 반복한다.
+    intro: number[];
     // 시트 안 칸 번호(왼쪽 위부터 행 순서) 목록. 이 순서로 반복한다.
     frames: number[];
     fps?: number;
@@ -66,8 +73,11 @@ export function parseManifest(raw: unknown): SpriteManifest {
 
     const posesRaw = record(root.poses, "poses");
     const poses = {} as Record<PetPose, SpriteAnimation>;
-    for (const pose of POSES) {
+    for (const pose of REQUIRED_POSES) {
         poses[pose] = parseAnimation(posesRaw[pose], `poses.${pose}`, sheets);
+    }
+    for (const [pose, fallback] of Object.entries(OPTIONAL_POSES) as [PetPose, PetPose][]) {
+        poses[pose] = posesRaw[pose] === undefined ? poses[fallback] : parseAnimation(posesRaw[pose], `poses.${pose}`, sheets);
     }
 
     return {
@@ -97,21 +107,19 @@ function parseAnimation(raw: unknown, where: string, sheets: Record<string, Spri
     if (!Array.isArray(animation.frames) || animation.frames.length === 0) {
         throw contractError(`${where}.frames 는 비어 있지 않은 배열이어야 한다`);
     }
-    const cellCount = sheet.columns * sheet.rows;
-    const frames = animation.frames.map((frame, index) => {
-        const cell = nonNegativeInteger(frame, `${where}.frames[${index}]`);
-        if (cell >= cellCount) {
-            throw contractError(`${where}.frames[${index}] (${cell}) 가 시트 칸 수(${cellCount})를 넘는다`);
-        }
-        return cell;
-    });
+    if (animation.intro !== undefined && !Array.isArray(animation.intro)) {
+        throw contractError(`${where}.intro 는 배열이어야 한다`);
+    }
+    const intro = cells(animation.intro ?? [], `${where}.intro`, sheet);
+    const frames = cells(animation.frames, `${where}.frames`, sheet);
     const fps = animation.fps === undefined ? undefined : positiveNumber(animation.fps, `${where}.fps`);
     const stepRatio = animation.stepRatio === undefined ? undefined : positiveNumber(animation.stepRatio, `${where}.stepRatio`);
-    if (frames.length > 1 && fps === undefined && stepRatio === undefined) {
+    if (intro.length + frames.length > 1 && fps === undefined && stepRatio === undefined) {
         throw contractError(`${where} 는 프레임이 여러 개이므로 fps나 stepRatio가 있어야 한다`);
     }
     return {
         sheet: sheetName,
+        intro,
         frames,
         fps,
         stepRatio,
@@ -120,8 +128,21 @@ function parseAnimation(raw: unknown, where: string, sheets: Record<string, Spri
     };
 }
 
-// 지금 그릴 칸 번호를 고른다. seconds는 애니메이션 경과 시간, distance는 걸어서 이동한 거리, size는 몸 가로폭이다.
-export function frameAt(animation: Pick<SpriteAnimation, "frames" | "fps" | "stepRatio">, seconds: number, distance: number, size: number): number {
+function cells(raw: unknown[], where: string, sheet: SpriteSheetInfo): number[] {
+    const cellCount = sheet.columns * sheet.rows;
+    return raw.map((frame, index) => {
+        const cell = nonNegativeInteger(frame, `${where}[${index}]`);
+        if (cell >= cellCount) {
+            throw contractError(`${where}[${index}] (${cell}) 가 시트 칸 수(${cellCount})를 넘는다`);
+        }
+        return cell;
+    });
+}
+
+// 지금 그릴 칸 번호를 고른다. seconds는 자세가 시작된 뒤 지난 시간, distance는 그동안 걸어서 이동한 거리, size는 몸 가로폭이다.
+// intro가 있으면 한 번 재생한 뒤 frames를 반복한다.
+export function frameAt(animation: Pick<SpriteAnimation, "frames" | "fps" | "stepRatio"> & { intro?: number[] }, seconds: number, distance: number, size: number): number {
+    const intro = animation.intro ?? [];
     const count = animation.frames.length;
     let step = 0;
     if (animation.stepRatio !== undefined && size > 0) {
@@ -129,7 +150,11 @@ export function frameAt(animation: Pick<SpriteAnimation, "frames" | "fps" | "ste
     } else if (animation.fps !== undefined) {
         step = Math.floor(seconds * animation.fps);
     }
-    return animation.frames[((step % count) + count) % count];
+    step = Math.max(0, step);
+    if (step < intro.length) {
+        return intro[step];
+    }
+    return animation.frames[(step - intro.length) % count];
 }
 
 // 칸 번호의 시트 안 좌상단 좌표(px)를 구한다.

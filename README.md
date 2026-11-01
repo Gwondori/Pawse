@@ -13,7 +13,10 @@ picked up with the mouse.
   count. Pets walk behind the Dock to get from one side to the other.
 - **Moving windows** — a pet keeps its place on the screen and only follows the
   window's height. If the window slides out from under it, it falls.
-- **Mouse** — drag a pet to pick it up; let go and it drops straight down.
+- **Mouse** — rest the cursor on a pet to pet it: it stops, closes its eyes
+  happily, and carries on shortly after the cursor leaves. A cursor that has not
+  moved for a few seconds does not count, so a pet never gets stuck under a
+  parked cursor. Drag a pet to pick it up; let go and it drops straight down.
 - **Tray menu** — adopt another pet, show the platforms as debug lines, open
   the log viewer, quit. The app has no window and no Dock icon, only the menu
   bar icon.

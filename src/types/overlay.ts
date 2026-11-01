@@ -1,7 +1,8 @@
 // src-tauri/src/habitat/model/dto.rs 의 스냅샷 구조와 일치해야 한다.
 
 // 자세. 스프라이트 설정(public/sprites/sprite.json)의 poses 키와 이름이 같다.
-export type PetPose = "idle" | "walk" | "fall" | "held";
+// petted는 커서가 몸 위에 머물러 쓰다듬어지고 있는 자세이다.
+export type PetPose = "idle" | "walk" | "fall" | "held" | "petted";
 
 // 무늬. 대체 그래픽이 흰 부분을 그릴 때 쓴다.
 export type CoatPattern = "solid" | "dutch" | "broken";

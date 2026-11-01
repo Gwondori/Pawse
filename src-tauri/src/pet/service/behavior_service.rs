@@ -1,4 +1,4 @@
-//! 발판 위 행동(대기/걷기) 상태 머신.
+//! 발판 위 행동(대기/걷기/쓰다듬기) 상태 머신.
 
 use rand::Rng;
 
@@ -26,6 +26,12 @@ pub fn choose_next(pet: &mut Pet, config: &SimConfig, rng: &mut impl Rng) {
 pub fn rest(pet: &mut Pet, config: &SimConfig, rng: &mut impl Rng) {
     pet.behavior = Behavior::Idle;
     pet.behavior_left = config.idle_time.sample(rng);
+}
+
+/// 쓰다듬기를 받는다. 커서가 몸 위에 머무는 동안 매 틱 부르며, 커서가 떠나면 petting_linger 뒤에 다음 행동을 고른다.
+pub fn stroke(pet: &mut Pet, config: &SimConfig) {
+    pet.behavior = Behavior::Petted;
+    pet.behavior_left = config.petting_linger;
 }
 
 /// 행동 시간을 dt만큼 소모하고, 끝났으면 다음 행동을 고른다.

@@ -46,6 +46,12 @@ pub struct SimConfig {
     pub turn_chance: f64,
     /// 발판 가장자리에 닿았을 때 뛰어내릴 확률(나머지는 돌아선다).
     pub edge_drop_chance: f64,
+    /// 커서가 몸 위에 이만큼 머물러야 쓰다듬는 것으로 본다(초). 커서가 지나가기만 할 때는 반응하지 않는다.
+    pub petting_delay: f64,
+    /// 커서가 떠난 뒤에도 쓰다듬어지던 자세로 남아 있는 시간(초).
+    pub petting_linger: f64,
+    /// 커서가 이만큼 움직이지 않으면 쓰다듬기를 그만둔다(초). 세워 둔 커서 밑에 펫이 붙잡혀 있지 않게 한다.
+    pub petting_patience: f64,
     /// 가장 낮은 화면 아래로 이만큼 더 떨어지면 길을 잃은 것으로 보고 다시 떨어뜨린다.
     pub rescue_margin: f64,
     /// 처음 실행할 때 데려오는 펫 수.
@@ -68,6 +74,9 @@ impl Default for SimConfig {
             walk_chance: 0.6,
             turn_chance: 0.5,
             edge_drop_chance: 0.35,
+            petting_delay: 0.3,
+            petting_linger: 0.8,
+            petting_patience: 3.0,
             rescue_margin: 400.0,
             initial_population: 1,
         }

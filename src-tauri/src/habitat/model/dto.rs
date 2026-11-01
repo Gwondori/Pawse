@@ -20,6 +20,8 @@ pub enum Pose {
     Fall,
     /// 마우스에 잡혀 매달려 있다.
     Held,
+    /// 커서가 몸 위에 머물러 쓰다듬어지고 있다.
+    Petted,
 }
 
 /// 무늬. 프론트엔드 types/overlay.ts 의 CoatPattern과 이름이 같아야 한다.

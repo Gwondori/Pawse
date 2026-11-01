@@ -31,11 +31,12 @@
 | `sheets` | 시트 이름 → `{ url, columns, rows, cellWidth, cellHeight, anchorX, anchorY }`. 이미지 크기는 칸 크기 × 칸 수와 같아야 한다 |
 | `cellWidth`, `cellHeight` | 칸 하나의 크기(px). 시트에 적지 않으면 최상위 값을 쓴다 |
 | `anchorX`, `anchorY` | 칸 안에서 발 중앙의 위치(px). 시트에 적지 않으면 최상위 값을 쓴다 |
-| `poses` | 자세 → 애니메이션. `idle`, `walk`, `fall`, `held` 네 가지가 모두 있어야 한다 |
+| `poses` | 자세 → 애니메이션. `idle`, `walk`, `fall`, `held`는 반드시 있어야 한다. `petted`(커서가 몸 위에 머물러 쓰다듬어지는 중)는 없으면 `idle`로 그린다 |
 
-애니메이션은 `{ sheet, frames, fps | stepRatio, anchorX, anchorY }` 이다.
+애니메이션은 `{ sheet, intro, frames, fps | stepRatio, anchorX, anchorY }` 이다.
 
 - `frames`: 시트 칸 번호 목록(왼쪽 위가 0, 행 순서). 이 순서로 반복한다. 끝에서 처음으로 이어지는 동작이 자연스러워야 한다.
+- `intro`: (선택) 자세가 시작될 때 `frames`보다 먼저 한 번만 재생하는 칸 번호 목록. 서 있다가 눈을 감는 것처럼, 반복할 동작으로 들어가는 칸을 적는다.
 - `fps`: 시간에 따라 넘긴다. `idle`처럼 제자리 동작에 쓴다.
 - `stepRatio`: 실제로 이동한 거리에 따라 넘긴다. 프레임 하나를 넘길 때까지 이동하는 거리를 몸 가로폭 대비로 적는다.
   걷기에 쓰면 이동 속도와 관계없이 발이 미끄러져 보이지 않는다. 한 걸음이 4프레임이고 한 걸음에 몸폭의 0.8배를 나아가는 그림이면 0.2이다.
@@ -61,6 +62,7 @@
 | `walk` | `locomotion-calm-walk` | 10~26 한 주기. 서 있는 자세에 가장 가까운 17번부터 시작한다 |
 | `fall` | `locomotion-jump-cycle` | 17 (뛰어내리는 자세). 가장 낮은 점을 발 위치로 적었다 |
 | `held` | `drag-and-drop` | 7~14 (8fps, 들려서 버둥거린다) |
+| `petted` | `happy-petting-reaction` | 1~5로 눈을 감고, 6~23을 반복한다 (8fps) |
 
 ## 확인 방법
 

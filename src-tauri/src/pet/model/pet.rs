@@ -7,6 +7,8 @@ use crate::world::model::dto::SurfaceKey;
 pub enum Behavior {
     Idle,
     Walk,
+    /// 커서가 몸 위에 머물러 쓰다듬어지고 있다. 커서가 떠난 뒤에도 잠깐 이어진다.
+    Petted,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,6 +62,10 @@ pub struct Pet {
 }
 
 impl Pet {
+    pub fn is_grounded(&self) -> bool {
+        matches!(self.footing, Footing::Grounded { .. })
+    }
+
     pub fn is_airborne(&self) -> bool {
         matches!(self.footing, Footing::Airborne { .. })
     }

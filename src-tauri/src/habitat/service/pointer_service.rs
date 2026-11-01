@@ -24,12 +24,15 @@ impl PointerTracker {
             {
                 // 커서를 읽지 못하면 펫이 잡힌 채 남지 않도록 놓는다.
                 release(colony);
+                colony.set_cursor(None);
                 self.was_pressed = false;
                 self.was_hovering = false;
                 return false;
             }
         };
 
+        // 버튼을 누르고 있는 동안(펫을 들었거나 다른 것을 끄는 중)에는 쓰다듬는 것으로 치지 않는다.
+        colony.set_cursor(Some((pointer.x, pointer.y)).filter(|_| !pointer.pressed));
         if pointer.pressed
         {
             if !self.was_pressed && self.was_hovering
@@ -68,6 +71,7 @@ pub fn overlay_at(overlays: &[OverlayBinding], x: f64, y: f64) -> Option<&Overla
 mod tests {
     use super::*;
     use crate::pet::model::config::SimConfig;
+    use crate::pet::model::pet::Behavior;
     use crate::utils::geometry::Rect;
     use crate::world::model::config::WorldConfig;
     use crate::world::model::dto::MonitorArea;
@@ -140,6 +144,26 @@ mod tests {
         tracker.update(&mut colony, pointer(x, y, true));
         assert!(!tracker.update(&mut colony, None));
         assert!(!colony.is_holding());
+    }
+
+    #[test]
+    fn resting_cursor_pets_but_a_pressed_one_does_not() {
+        let (mut colony, x, y) = landed_colony();
+        let mut tracker = PointerTracker::default();
+        // 다른 곳을 누른 채 끌고 와서 펫 위에 머물러도 쓰다듬지 않는다.
+        tracker.update(&mut colony, pointer(x, y - 200.0, true));
+        for _ in 0..30
+        {
+            tracker.update(&mut colony, pointer(x, y, true));
+            colony.tick(DT);
+        }
+        assert_ne!(colony.pets()[0].behavior, Behavior::Petted);
+        for _ in 0..30
+        {
+            tracker.update(&mut colony, pointer(x, y, false));
+            colony.tick(DT);
+        }
+        assert_eq!(colony.pets()[0].behavior, Behavior::Petted);
     }
 
     #[test]

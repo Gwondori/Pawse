@@ -90,6 +90,18 @@ describe("parseManifest", () => {
         expect(manifest.poses.fall).toMatchObject({ anchorX: 50, anchorY: 100 });
     });
 
+    it("draws the petted pose like idle when the art has none", () => {
+        const manifest = parseManifest(VALID);
+        expect(manifest.poses.petted).toEqual(manifest.poses.idle);
+        const poses = { ...VALID.poses, petted: { sheet: "main", frames: [6], intro: [5], fps: 4 } };
+        expect(parseManifest({ ...VALID, poses }).poses.petted).toMatchObject({ intro: [5], frames: [6] });
+    });
+
+    it("rejects intro frames outside the sheet", () => {
+        const poses = { ...VALID.poses, idle: { sheet: "main", frames: [0, 1], intro: [9], fps: 4 } };
+        expect(() => parseManifest({ ...VALID, poses })).toThrow(/poses.idle.intro\[0\]/);
+    });
+
     it("assumes the art faces right unless told otherwise", () => {
         expect(parseManifest(VALID).facing).toBe("right");
         expect(parseManifest(PER_SHEET).facing).toBe("left");
@@ -138,6 +150,12 @@ describe("frameAt", () => {
 
     it("keeps a single frame still", () => {
         expect(frameAt({ frames: [7] }, 3, 100, 40)).toBe(7);
+    });
+
+    it("plays the intro once and then loops the frames", () => {
+        const withIntro = { intro: [1, 2], frames: [5, 6, 7], fps: 4 };
+        const shown = [0, 0.25, 0.5, 0.75, 1, 1.25, 1.5].map((seconds) => frameAt(withIntro, seconds, 0, 40));
+        expect(shown).toEqual([1, 2, 5, 6, 7, 5, 6]);
     });
 });
 

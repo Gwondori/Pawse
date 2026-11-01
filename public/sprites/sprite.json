@@ -5,12 +5,14 @@
         "idle": { "url": "rabit/idle/idle-ear-twitch-1827-spritesheet.png", "columns": 8, "rows": 4, "cellWidth": 188, "cellHeight": 254, "anchorX": 92.99, "anchorY": 249.82 },
         "walk": { "url": "rabit/run/locomotion-calm-walk-1819-spritesheet.png", "columns": 8, "rows": 4, "cellWidth": 176, "cellHeight": 244, "anchorX": 77.97, "anchorY": 239.82 },
         "jump": { "url": "rabit/jump/locomotion-jump-cycle-2108-spritesheet.png", "columns": 8, "rows": 4, "cellWidth": 201, "cellHeight": 319, "anchorX": 92.97, "anchorY": 314.82 },
-        "drag": { "url": "rabit/interact/drag-and-drop-2145-spritesheet.png", "columns": 8, "rows": 4, "cellWidth": 227, "cellHeight": 251, "anchorX": 117.96, "anchorY": 244.82 }
+        "drag": { "url": "rabit/interact/drag-and-drop-2145-spritesheet.png", "columns": 8, "rows": 4, "cellWidth": 227, "cellHeight": 251, "anchorX": 117.96, "anchorY": 244.82 },
+        "petted": { "url": "rabit/idle/happy-petting-reaction-2227-spritesheet.png", "columns": 8, "rows": 4, "cellWidth": 207, "cellHeight": 245, "anchorX": 97.99, "anchorY": 240.82 }
     },
     "poses": {
         "idle": { "sheet": "idle", "frames": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31], "fps": 8 },
         "walk": { "sheet": "walk", "frames": [17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 10, 11, 12, 13, 14, 15, 16], "stepRatio": 0.048 },
         "fall": { "sheet": "jump", "frames": [17], "anchorY": 283.12 },
-        "held": { "sheet": "drag", "frames": [7, 8, 9, 10, 11, 12, 13, 14], "fps": 8 }
+        "held": { "sheet": "drag", "frames": [7, 8, 9, 10, 11, 12, 13, 14], "fps": 8 },
+        "petted": { "sheet": "petted", "intro": [1, 2, 3, 4, 5], "frames": [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23], "fps": 8 }
     }
 }
