@@ -5,6 +5,7 @@ use rand::Rng;
 use crate::pet::model::config::SimConfig;
 use crate::pet::model::pet::{Behavior, Footing, Pet};
 use crate::pet::service::{behavior_service, lifecycle_service};
+use crate::utils::geometry::Span;
 use crate::world::model::dto::{MonitorArea, Surface, SurfaceKey};
 
 /// 펫 한 마리를 dt초만큼 진행한다.
@@ -71,6 +72,15 @@ fn step_grounded(pet: &mut Pet, key: SurfaceKey, surfaces: &[Surface], config: &
     if speed > 0.0
     {
         let next_x = pet.x + pet.facing.sign() * speed * dt;
+        // 더 높은 발판 아래로 들어서려는 참이면 가끔 그 위로 뛰어오른다.
+        if let Some((target_x, target_y)) = find_step_up(pet, next_x, surfaces, config)
+        {
+            if rng.gen_bool(config.jump_ahead_chance)
+            {
+                behavior_service::crouch(pet, target_x, target_y, config);
+                return;
+            }
+        }
         if span.contains(next_x)
         {
             pet.x = next_x;
@@ -123,19 +133,46 @@ fn find_landing(surfaces: &[Surface], x: f64, from_y: f64, to_y: f64) -> Option<
         .min_by(|a, b| a.y.total_cmp(&b.y))
 }
 
-/// 서 있는 자리에서 뛰어오를 만한 더 높은 발판 위의 착지점을 찾는다. 가장 가까운 곳을 고른다.
-/// 발판은 옆에 있어야 한다(지금 x가 그 구간 밖). 바로 위에 있는 발판으로 뛰면 창 앞면을 뚫고 오르는 것처럼 보인다.
-/// 착지점은 구간 끝에서 몸 절반만큼 안쪽이고, 몸이 올라설 만큼 넓은 구간만 고른다.
-fn find_jump_target(pet: &Pet, surfaces: &[Surface], config: &SimConfig) -> Option<(f64, f64)> {
-    let margin = config.body_size / 2.0;
+/// 뛰어오를 만한 높이(jump_min_rise~jump_max_rise 위)에 있고 몸이 올라설 만큼 넓은 발판 구간.
+fn reachable_spans<'a>(pet: &'a Pet, surfaces: &'a [Surface], config: &'a SimConfig) -> impl Iterator<Item = (&'a Surface, Span)> + 'a {
     surfaces
         .iter()
-        .filter(|surface| surface.y <= pet.y - config.jump_min_rise && surface.y >= pet.y - config.jump_max_rise)
-        .flat_map(|surface| surface.spans.iter().map(move |span| (surface.y, span)))
-        .filter(|(_, span)| !span.contains(pet.x) && span.width() >= config.body_size)
-        .map(|(y, span)| (if span.end <= pet.x { span.end - margin } else { span.start + margin }, y))
+        .filter(move |surface| surface.y <= pet.y - config.jump_min_rise && surface.y >= pet.y - config.jump_max_rise)
+        .flat_map(|surface| surface.spans.iter().map(move |span| (surface, *span)))
+        .filter(move |(_, span)| span.width() >= config.body_size)
+}
+
+/// 서 있는 자리에서 뛰어오를 만한 더 높은 발판 위의 착지점을 찾는다. 가장 가까운 곳을 고른다.
+/// 창은 옆에 있어야 한다(지금 x가 그 구간 밖). 바로 위의 창으로 뛰면 창 앞면을 뚫고 오르는 것처럼 보인다.
+/// Dock은 오버레이보다 앞에 그려져 펫이 그 뒤에 가려지므로, 바로 아래(Dock 뒤)에서 솟아올라도 된다.
+/// 착지점은 구간 끝에서 몸 절반만큼 안쪽이다.
+fn find_jump_target(pet: &Pet, surfaces: &[Surface], config: &SimConfig) -> Option<(f64, f64)> {
+    let margin = config.body_size / 2.0;
+    reachable_spans(pet, surfaces, config)
+        .filter_map(|(surface, span)| {
+            if !span.contains(pet.x)
+            {
+                Some((if span.end <= pet.x { span.end - margin } else { span.start + margin }, surface.y))
+            }
+            else if surface.key == SurfaceKey::Dock
+            {
+                Some((pet.x.clamp(span.start + margin, span.end - margin), surface.y))
+            }
+            else
+            {
+                None
+            }
+        })
         .filter(|(x, _)| (x - pet.x).abs() <= config.jump_reach)
         .min_by(|a, b| (a.0 - pet.x).abs().total_cmp(&(b.0 - pet.x).abs()))
+}
+
+/// 걷던 펫이 next_x로 가면 더 높은 발판 구간 아래로 들어서게 될 때, 그 구간에 들어서는 쪽 끝의 착지점을 반환한다.
+fn find_step_up(pet: &Pet, next_x: f64, surfaces: &[Surface], config: &SimConfig) -> Option<(f64, f64)> {
+    let margin = config.body_size / 2.0;
+    reachable_spans(pet, surfaces, config)
+        .find(|(_, span)| !span.contains(pet.x) && span.contains(next_x))
+        .map(|(surface, span)| (if next_x > pet.x { span.start + margin } else { span.end - margin }, surface.y))
 }
 
 /// 가장자리 너머 x 아래(같은 높이 포함)에 다른 발판이 있는지 확인한다. 없으면 뛰어내리지 않고 돌아선다.
@@ -363,6 +400,51 @@ mod tests {
         {
             let surfaces = [ground(), surface.clone()];
             assert_eq!(find_jump_target(&pet, &surfaces, &config), None, "{:?}", surface);
+        }
+    }
+
+    fn dock(span: Span) -> Surface {
+        Surface { key: SurfaceKey::Dock, y: 660.0, spans: vec![span] }
+    }
+
+    #[test]
+    fn a_pet_behind_the_dock_may_pop_up_onto_it_but_not_through_a_window() {
+        let config = SimConfig::default();
+        let pet = pet_at(300.0, 725.0, Footing::Grounded { surface: SurfaceKey::Ground(0) });
+        let surfaces = [ground(), dock(Span::new(200.0, 600.0))];
+        assert_eq!(find_jump_target(&pet, &surfaces, &config), Some((300.0, 660.0)));
+        // Dock 끝 가까이에서는 몸이 Dock 위에 다 올라서도록 안쪽에 내려앉는다.
+        let near_end = pet_at(205.0, 725.0, Footing::Grounded { surface: SurfaceKey::Ground(0) });
+        assert_eq!(find_jump_target(&near_end, &surfaces, &config), Some((200.0 + config.body_size / 2.0, 660.0)));
+
+        let window_overhead = [ground(), window_surface(1, 660.0, Span::new(200.0, 600.0))];
+        assert_eq!(find_jump_target(&pet, &window_overhead, &config), None);
+    }
+
+    #[test]
+    fn walking_up_to_the_dock_makes_the_pet_hop_onto_it_or_walk_behind_it() {
+        let surfaces = [ground(), dock(Span::new(300.0, 600.0))];
+        for (chance, hops) in [(1.0, true), (0.0, false)]
+        {
+            let config = SimConfig { jump_ahead_chance: chance, jump_chance: 0.0, ..SimConfig::default() };
+            let mut rng = StdRng::seed_from_u64(3);
+            let mut pet = pet_at(290.0, 725.0, Footing::Grounded { surface: SurfaceKey::Ground(0) });
+            pet.behavior = Behavior::Walk;
+            for _ in 0..60
+            {
+                step(&mut pet, &surfaces, &[monitor()], &config, DT, &mut rng);
+            }
+            if hops
+            {
+                // Dock에 들어서기 직전에 멈춰 웅크린다.
+                assert!(matches!(pet.behavior, Behavior::Crouch(_)), "웅크리지 않았다: {:?}", pet.behavior);
+                assert!(pet.x < 300.0);
+            }
+            else
+            {
+                assert_eq!((pet.behavior, pet.footing), (Behavior::Walk, Footing::Grounded { surface: SurfaceKey::Ground(0) }));
+                assert!(pet.x > 300.0);
+            }
         }
     }
 

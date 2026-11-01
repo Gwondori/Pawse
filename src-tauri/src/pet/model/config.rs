@@ -52,6 +52,8 @@ pub struct SimConfig {
     pub hop_speed: f64,
     /// 다음 행동을 고를 때 옆에 뛰어오를 만한 더 높은 발판이 있으면 뛰어오를 확률.
     pub jump_chance: f64,
+    /// 걷거나 달리다가 더 높은 발판(Dock, 낮은 창) 아래로 들어서려 할 때 그 위로 뛰어오를 확률. 나머지는 그 뒤로 지나간다.
+    pub jump_ahead_chance: f64,
     /// 뛰어오를 발판의 높이 범위(발에서 위로, point). 너무 낮으면 뛸 필요가 없고, 너무 높으면 닿지 않는다.
     pub jump_min_rise: f64,
     pub jump_max_rise: f64,
@@ -130,6 +132,7 @@ impl Default for SimConfig {
             run_cycle_seconds: 2.0,
             hop_speed: 260.0,
             jump_chance: 0.3,
+            jump_ahead_chance: 0.5,
             jump_min_rise: 20.0,
             jump_max_rise: 180.0,
             jump_reach: 160.0,
