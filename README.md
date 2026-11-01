@@ -19,8 +19,11 @@ picked up with the mouse.
   The app has no window and no Dock icon, only the menu bar icon.
 
 Pets are drawn from PNG sprite sheets in `public/sprites/`; the current sheets
-are a puppy. Swapping the animal means replacing those files, as described in
-[docs/sprite-contract.md](docs/sprite-contract.md).
+are a rabbit. Swapping the animal means replacing those files, as described in
+[docs/sprite-contract.md](docs/sprite-contract.md). The rabbit's original sheets
+are kept in `assets/sprites/rabit/`, outside the build, and
+`python3 scripts/sprites/clean_sheets.py` turns them into the sheets the app
+reads (it needs numpy, scipy and Pillow).
 
 ## Running it
 

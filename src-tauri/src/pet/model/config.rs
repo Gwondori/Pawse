@@ -28,8 +28,10 @@ pub struct SimConfig {
     pub gravity: f64,
     pub max_fall_speed: f64,
     /// 걸음 한 주기 동안 나아가는 거리(몸 가로폭 대비 비율). 걷는 속도는 몸 가로폭 x 이 값 / walk_cycle_seconds 이다.
+    /// 스프라이트 걷기 프레임은 이동 거리로 넘기므로 속도와 관계없이 발이 미끄러지지 않는다.
+    /// 그림이 그려진 빠르기 그대로 재생되려면 sprite.json의 walk.stepRatio x 한 주기 칸 수로 맞춘다.
     pub walk_stride_ratio: f64,
-    /// 걸음 한 주기의 길이(초). 스프라이트 걷기 프레임은 이동 거리로 넘기므로 이 값과 관계없이 발이 미끄러지지 않는다.
+    /// 걸음 한 주기의 길이(초). 걷기 그림의 한 주기 칸 수 / 그림의 fps로 맞춘다.
     pub walk_cycle_seconds: f64,
     /// 가장자리에서 뛰어내리거나 태어날 때 위로 튀어 오르는 속도.
     pub hop_speed: f64,
@@ -60,8 +62,10 @@ impl Default for SimConfig {
         Self {
             gravity: 1800.0,
             max_fall_speed: 1400.0,
-            walk_stride_ratio: 0.8,
-            walk_cycle_seconds: 0.5,
+            // 토끼 걷기 그림(calm-walk) 한 주기 17칸을 그려진 빠르기(8fps)로 재생하는 값이다(stepRatio 0.048 x 17칸, 17칸 / 8fps).
+            // 어른은 약 31pt/s로 걷는다.
+            walk_stride_ratio: 0.816,
+            walk_cycle_seconds: 2.125,
             hop_speed: 260.0,
             adult_size: 80.0,
             baby_size: 48.0,

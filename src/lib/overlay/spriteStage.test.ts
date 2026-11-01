@@ -1,0 +1,109 @@
+import { describe, expect, it } from "vitest";
+
+import type { PetFrame } from "./motion";
+import { parseManifest } from "./spriteManifest";
+import { SpriteStage } from "./spriteStage";
+import type { PetPose } from "../../types/overlay";
+
+const MANIFEST = parseManifest({
+    bodyWidth: 100,
+    facing: "left",
+    sheets: {
+        stand: { url: "stand.png", columns: 4, rows: 1, cellWidth: 120, cellHeight: 90, anchorX: 60, anchorY: 85 },
+        jump: { url: "jump.png", columns: 2, rows: 1, cellWidth: 100, cellHeight: 140, anchorX: 50, anchorY: 130 },
+    },
+    poses: {
+        idle: { sheet: "stand", frames: [0, 1, 2], fps: 10 },
+        walk: { sheet: "stand", frames: [2, 3], stepRatio: 0.1 },
+        fall: { sheet: "jump", frames: [1], anchorY: 100 },
+        held: { sheet: "stand", frames: [3] },
+    },
+});
+const IMAGES = new Map<string, CanvasImageSource>([
+    ["stand", {} as CanvasImageSource],
+    ["jump", {} as CanvasImageSource],
+]);
+const SIZE = 50;
+
+interface DrawCall {
+    transform: number[];
+    image: number[];
+}
+
+// 그리기 호출만 기록하는 가짜 캔버스. drawImage 호출 때의 변환 행렬도 함께 남긴다.
+function fakeStage(): { stage: SpriteStage; draws: DrawCall[] } {
+    const draws: DrawCall[] = [];
+    let transform = [1, 0, 0, 1, 0, 0];
+    const context = {
+        canvas: { width: 800, height: 600 },
+        imageSmoothingQuality: "low",
+        setTransform: (...values: number[]) => {
+            transform = values;
+        },
+        clearRect: () => {},
+        drawImage: (_image: unknown, ...values: number[]) => {
+            draws.push({ transform, image: values });
+        },
+    };
+    return { stage: new SpriteStage(context as unknown as CanvasRenderingContext2D, MANIFEST, IMAGES), draws };
+}
+
+function pet(pose: PetPose, x = 100, scaleX = 1): PetFrame {
+    return {
+        view: { id: 1, x, y: 300, size: SIZE, furColor: 0xffffff, pattern: "solid", facing: scaleX, pose, baby: false },
+        x,
+        y: 300,
+        scaleX,
+    };
+}
+
+function last<T>(items: T[]): T {
+    return items[items.length - 1];
+}
+
+// 마지막으로 그린 칸의 시트 안 x 좌표.
+function lastCellX(draws: DrawCall[]): number {
+    return last(draws).image[0];
+}
+
+describe("SpriteStage", () => {
+    it("mirrors art that faces left so the pet looks the way it is going", () => {
+        const { stage, draws } = fakeStage();
+        stage.draw([pet("idle", 100, 1)], 2, 0);
+        expect(last(draws).transform[0]).toBe(-1);
+        stage.draw([pet("idle", 100, -1)], 2, 0);
+        expect(last(draws).transform[0]).toBe(1);
+        expect(last(draws).transform.slice(4)).toEqual([200, 600]);
+    });
+
+    it("cuts the cell of its own sheet and puts the animation's feet point on the pet", () => {
+        const { stage, draws } = fakeStage();
+        stage.draw([pet("fall")], 1, 0);
+        expect(last(draws).image).toEqual([100, 0, 100, 140, -50, -100, 100, 140]);
+        stage.draw([pet("held")], 1, 0);
+        expect(last(draws).image).toEqual([360, 0, 120, 90, -60, -85, 120, 90]);
+    });
+
+    it("plays a timed animation from its first frame whenever the pose starts", () => {
+        const { stage, draws } = fakeStage();
+        stage.draw([pet("idle")], 1, 0);
+        expect(lastCellX(draws)).toBe(0);
+        stage.draw([pet("idle")], 1, 0.25);
+        expect(lastCellX(draws)).toBe(240);
+        stage.draw([pet("held")], 1, 0.1);
+        stage.draw([pet("idle")], 1, 0.05);
+        expect(lastCellX(draws)).toBe(0);
+    });
+
+    it("counts walking distance from the start of each walk", () => {
+        const { stage, draws } = fakeStage();
+        stage.draw([pet("walk", 100)], 1, 0);
+        expect(lastCellX(draws)).toBe(240);
+        // 몸 가로폭 50의 0.1배인 5만큼 걸을 때마다 다음 칸으로 넘어간다.
+        stage.draw([pet("walk", 106)], 1, 0.1);
+        expect(lastCellX(draws)).toBe(360);
+        stage.draw([pet("idle", 106)], 1, 0.1);
+        stage.draw([pet("walk", 106)], 1, 0.1);
+        expect(lastCellX(draws)).toBe(240);
+    });
+});

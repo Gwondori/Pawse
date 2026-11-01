@@ -11,7 +11,7 @@ use crate::habitat::HabitatState;
 
 const TRAY_ID: &str = "main-tray";
 /// 메뉴와 로그에 쓰는 동물 이름. 그림 에셋(public/sprites)을 다른 동물로 바꾸면 함께 바꾼다.
-const PET_NAME: &str = "강아지";
+const PET_NAME: &str = "토끼";
 const MENU_ADOPT: &str = "adopt";
 const MENU_BREED: &str = "breed";
 const MENU_SURFACES: &str = "surfaces";

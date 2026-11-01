@@ -1,9 +1,8 @@
 import type { PetFrame } from "./motion";
 import { cellOrigin, frameAt, parseManifest, SPRITE_BASE_URL, SPRITE_MANIFEST_URL, type SpriteManifest } from "./spriteManifest";
+import type { PetPose } from "../../types/overlay";
 
 const JSON_CONTENT_TYPE = "application/json";
-// 여러 마리가 같은 박자로 움직이지 않도록 개체 ID마다 애니메이션 시작 시점을 이만큼씩 어긋나게 한다(초).
-const PHASE_STEP_SECONDS = 0.37;
 
 // 스프라이트 에셋을 불러와 무대를 만든다. 에셋이 없으면 null을 돌려주고, 계약을 어기면 예외를 던진다.
 export async function loadSpriteStage(canvas: HTMLCanvasElement): Promise<SpriteStage | null> {
@@ -21,26 +20,31 @@ export async function loadSpriteStage(canvas: HTMLCanvasElement): Promise<Sprite
     return new SpriteStage(context, manifest, images);
 }
 
-async function loadSheets(manifest: SpriteManifest): Promise<Map<string, HTMLImageElement>> {
+async function loadSheets(manifest: SpriteManifest): Promise<Map<string, CanvasImageSource>> {
     const entries = await Promise.all(
         Object.entries(manifest.sheets).map(async ([name, sheet]) => {
             const image = new Image();
             image.src = `${SPRITE_BASE_URL}${sheet.url}`;
             await image.decode();
-            const width = sheet.columns * manifest.cellWidth;
-            const height = sheet.rows * manifest.cellHeight;
+            const width = sheet.columns * sheet.cellWidth;
+            const height = sheet.rows * sheet.cellHeight;
             if (image.naturalWidth !== width || image.naturalHeight !== height) {
                 throw new Error(`스프라이트 계약 위반: 시트 "${name}" 크기(${image.naturalWidth}x${image.naturalHeight})가 칸 수와 칸 크기로 계산한 ${width}x${height} 와 다르다`);
             }
-            return [name, image] as const;
+            return [name, image as CanvasImageSource] as const;
         }),
     );
     return new Map(entries);
 }
 
-// 개체별 애니메이션 상태. 걷기 프레임은 실제 이동 거리로 고른다.
+// 개체별 애니메이션 상태. 자세가 바뀌면 애니메이션을 처음 칸부터 다시 재생한다.
+// 시트들이 모두 서 있는 자세로 시작하므로, 걷다 멈추거나 멈췄다 걸을 때 그림이 튀지 않는다.
 interface ActorState {
+    pose: PetPose;
+    // 지금 자세가 시작된 무대 시각(초). 시간에 따라 넘기는 애니메이션의 기준이다.
+    poseStartedAt: number;
     lastX: number;
+    // 지금 자세에서 걸어서 이동한 거리. 걷기 프레임을 고르는 데 쓴다.
     walked: number;
 }
 
@@ -49,7 +53,7 @@ export class SpriteStage {
     private readonly actors = new Map<number, ActorState>();
     private clock = 0;
 
-    constructor(private readonly context: CanvasRenderingContext2D, private readonly manifest: SpriteManifest, private readonly images: Map<string, HTMLImageElement>) {}
+    constructor(private readonly context: CanvasRenderingContext2D, private readonly manifest: SpriteManifest, private readonly images: Map<string, CanvasImageSource>) {}
 
     // 그리고 있는 개체가 있는지. 있으면 가만히 있어도 idle 동작이 있어 계속 그린다.
     hasActors(): boolean {
@@ -78,17 +82,22 @@ export class SpriteStage {
         this.context.clearRect(0, 0, this.context.canvas.width, this.context.canvas.height);
     }
 
-    // 이 모니터에 보이는 개체의 상태만 유지하고, 걷는 동안 이동한 거리를 누적한다.
+    // 이 모니터에 보이는 개체의 상태만 유지하고, 자세가 바뀐 시각과 걷는 동안 이동한 거리를 기록한다.
     private sync(frames: PetFrame[]): void {
         const visible = new Set<number>();
         for (const frame of frames) {
-            visible.add(frame.view.id);
-            const actor = this.actors.get(frame.view.id);
+            const { id, pose } = frame.view;
+            visible.add(id);
+            const actor = this.actors.get(id);
             if (!actor) {
-                this.actors.set(frame.view.id, { lastX: frame.x, walked: 0 });
+                this.actors.set(id, { pose, poseStartedAt: this.clock, lastX: frame.x, walked: 0 });
                 continue;
             }
-            if (frame.view.pose === "walk") {
+            if (actor.pose !== pose) {
+                actor.pose = pose;
+                actor.poseStartedAt = this.clock;
+                actor.walked = 0;
+            } else if (pose === "walk") {
                 actor.walked += Math.abs(frame.x - actor.lastX);
             }
             actor.lastX = frame.x;
@@ -101,18 +110,21 @@ export class SpriteStage {
     }
 
     // 칸 안의 발 위치(anchor)를 개체의 발 위치에 맞추고, 방향 전환 정도(scaleX)만큼 좌우를 뒤집어 그린다.
+    // 그림이 왼쪽을 보고 있으면 한 번 더 뒤집어 개체가 바라보는 쪽과 맞춘다.
     private drawActor(frame: PetFrame, ratio: number): void {
         const { manifest } = this;
         const animation = manifest.poses[frame.view.pose];
+        const sheet = manifest.sheets[animation.sheet];
         const image = this.images.get(animation.sheet);
         const actor = this.actors.get(frame.view.id);
         if (!image || !actor) {
             return;
         }
-        const cell = frameAt(animation, this.clock + frame.view.id * PHASE_STEP_SECONDS, actor.walked, frame.view.size);
-        const { sx, sy } = cellOrigin(cell, manifest.sheets[animation.sheet], manifest);
+        const cell = frameAt(animation, this.clock - actor.poseStartedAt, actor.walked, frame.view.size);
+        const { sx, sy } = cellOrigin(cell, sheet);
         const scale = (frame.view.size / manifest.bodyWidth) * ratio;
-        this.context.setTransform(scale * frame.scaleX, 0, 0, scale, frame.x * ratio, frame.y * ratio);
-        this.context.drawImage(image, sx, sy, manifest.cellWidth, manifest.cellHeight, -manifest.anchorX, -manifest.anchorY, manifest.cellWidth, manifest.cellHeight);
+        const mirror = manifest.facing === "left" ? -1 : 1;
+        this.context.setTransform(scale * frame.scaleX * mirror, 0, 0, scale, frame.x * ratio, frame.y * ratio);
+        this.context.drawImage(image, sx, sy, sheet.cellWidth, sheet.cellHeight, -animation.anchorX, -animation.anchorY, sheet.cellWidth, sheet.cellHeight);
     }
 }

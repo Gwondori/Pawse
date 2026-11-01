@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import bundledManifest from "../../../public/sprites/sprite.json";
-import { cellOrigin, frameAt, parseManifest, type SpriteAnimation } from "./spriteManifest";
+import { cellOrigin, frameAt, parseManifest } from "./spriteManifest";
 
 const VALID = {
     cellWidth: 100,
@@ -18,15 +20,35 @@ const VALID = {
     },
 };
 
+// 시트마다 칸 크기와 발 위치가 다른 설정. 최상위 값은 없다.
+const PER_SHEET = {
+    bodyWidth: 90,
+    facing: "left",
+    sheets: {
+        stand: { url: "stand.png", columns: 4, rows: 2, cellWidth: 120, cellHeight: 90, anchorX: 60, anchorY: 85 },
+        jump: { url: "jump.png", columns: 8, rows: 4, cellWidth: 100, cellHeight: 140, anchorX: 50, anchorY: 130 },
+    },
+    poses: {
+        idle: { sheet: "stand", frames: [0, 1], fps: 4 },
+        walk: { sheet: "stand", frames: [4, 5, 6, 7], stepRatio: 0.25 },
+        fall: { sheet: "jump", frames: [17], anchorY: 100 },
+        held: { sheet: "stand", frames: [3] },
+    },
+};
+
+const SPRITES_DIR = resolve(__dirname, "../../../public/sprites");
+
+// PNG 파일의 크기. 시그니처(8바이트) 다음에 오는 IHDR 청크에 너비와 높이가 있다.
+function pngSize(path: string): { width: number; height: number } {
+    const data = readFileSync(path);
+    return { width: data.readUInt32BE(16), height: data.readUInt32BE(20) };
+}
+
 describe("parseManifest", () => {
     it("accepts a manifest that follows the contract", () => {
         const manifest = parseManifest(VALID);
         expect(manifest.poses.walk.stepRatio).toBe(0.25);
         expect(manifest.sheets.main.columns).toBe(4);
-    });
-
-    it("accepts the bundled sprite manifest", () => {
-        expect(() => parseManifest(bundledManifest)).not.toThrow();
     });
 
     it("rejects a missing pose", () => {
@@ -43,11 +65,64 @@ describe("parseManifest", () => {
         const poses = { ...VALID.poses, idle: { sheet: "main", frames: [0, 1] } };
         expect(() => parseManifest({ ...VALID, poses })).toThrow(/fps나 stepRatio/);
     });
+
+    it("gives every sheet the top-level cell size and feet position by default", () => {
+        const manifest = parseManifest(VALID);
+        expect(manifest.sheets.main).toMatchObject({ cellWidth: 100, cellHeight: 80, anchorX: 50, anchorY: 70 });
+        expect(manifest.poses.idle).toMatchObject({ anchorX: 50, anchorY: 70 });
+    });
+
+    it("takes the cell size and feet position of each sheet", () => {
+        const manifest = parseManifest(PER_SHEET);
+        expect(manifest.sheets.stand).toMatchObject({ cellWidth: 120, cellHeight: 90, anchorX: 60, anchorY: 85 });
+        expect(manifest.sheets.jump).toMatchObject({ cellWidth: 100, cellHeight: 140, anchorX: 50, anchorY: 130 });
+        expect(manifest.poses.walk).toMatchObject({ anchorX: 60, anchorY: 85 });
+    });
+
+    it("rejects a sheet whose cell size is given nowhere", () => {
+        const { cellHeight: _cellHeight, ...stand } = PER_SHEET.sheets.stand;
+        const sheets = { ...PER_SHEET.sheets, stand };
+        expect(() => parseManifest({ ...PER_SHEET, sheets })).toThrow(/sheets.stand.cellHeight/);
+    });
+
+    it("lets an animation place the feet elsewhere in the cell", () => {
+        const manifest = parseManifest(PER_SHEET);
+        expect(manifest.poses.fall).toMatchObject({ anchorX: 50, anchorY: 100 });
+    });
+
+    it("assumes the art faces right unless told otherwise", () => {
+        expect(parseManifest(VALID).facing).toBe("right");
+        expect(parseManifest(PER_SHEET).facing).toBe("left");
+        expect(() => parseManifest({ ...VALID, facing: "up" })).toThrow(/facing/);
+    });
+});
+
+describe("bundled sprites", () => {
+    const manifest = parseManifest(bundledManifest);
+
+    it("follow the contract", () => {
+        expect(manifest.bodyWidth).toBeGreaterThan(0);
+    });
+
+    it("declare the cell size their images were cut to", () => {
+        for (const [name, sheet] of Object.entries(manifest.sheets)) {
+            const size = pngSize(resolve(SPRITES_DIR, sheet.url));
+            expect({ name, ...size }).toEqual({ name, width: sheet.columns * sheet.cellWidth, height: sheet.rows * sheet.cellHeight });
+        }
+    });
+
+    it("put the feet inside the cell", () => {
+        for (const animation of Object.values(manifest.poses)) {
+            const sheet = manifest.sheets[animation.sheet];
+            expect(animation.anchorX).toBeLessThan(sheet.cellWidth);
+            expect(animation.anchorY).toBeLessThan(sheet.cellHeight);
+        }
+    });
 });
 
 describe("frameAt", () => {
-    const timed: SpriteAnimation = { sheet: "main", frames: [10, 11, 12], fps: 4 };
-    const stepped: SpriteAnimation = { sheet: "main", frames: [20, 21], stepRatio: 0.5 };
+    const timed = { frames: [10, 11, 12], fps: 4 };
+    const stepped = { frames: [20, 21], stepRatio: 0.5 };
 
     it("advances timed animations by fps and loops", () => {
         expect(frameAt(timed, 0, 0, 40)).toBe(10);
@@ -62,13 +137,18 @@ describe("frameAt", () => {
     });
 
     it("keeps a single frame still", () => {
-        expect(frameAt({ sheet: "main", frames: [7] }, 3, 100, 40)).toBe(7);
+        expect(frameAt({ frames: [7] }, 3, 100, 40)).toBe(7);
     });
 });
 
 describe("cellOrigin", () => {
     it("walks the sheet row by row", () => {
         const manifest = parseManifest(VALID);
-        expect(cellOrigin(5, manifest.sheets.main, manifest)).toEqual({ sx: 100, sy: 80 });
+        expect(cellOrigin(5, manifest.sheets.main)).toEqual({ sx: 100, sy: 80 });
+    });
+
+    it("uses the cell size of the sheet", () => {
+        const manifest = parseManifest(PER_SHEET);
+        expect(cellOrigin(17, manifest.sheets.jump)).toEqual({ sx: 100, sy: 280 });
     });
 });

@@ -7,11 +7,21 @@ export const SPRITE_MANIFEST_URL = `${SPRITE_BASE_URL}sprite.json`;
 
 const POSES: PetPose[] = ["idle", "walk", "fall", "held"];
 
+// 그림 속 동물이 바라보는 방향. 반대 방향은 코드가 좌우 반전으로 그린다.
+export type ArtFacing = "left" | "right";
+const FACINGS: ArtFacing[] = ["left", "right"];
+
 export interface SpriteSheetInfo {
     // SPRITE_BASE_URL 기준 경로.
     url: string;
     columns: number;
     rows: number;
+    // 칸 하나의 크기(px).
+    cellWidth: number;
+    cellHeight: number;
+    // 칸 안에서 발 중앙의 위치(px).
+    anchorX: number;
+    anchorY: number;
 }
 
 // 한 자세의 애니메이션. fps가 있으면 시간에 따라, stepRatio가 있으면 이동 거리에 따라 프레임을 넘긴다.
@@ -22,16 +32,15 @@ export interface SpriteAnimation {
     fps?: number;
     // 프레임 하나를 넘길 때까지 이동하는 거리(몸 가로폭 대비). 걷기에 쓰면 발이 미끄러져 보이지 않는다.
     stepRatio?: number;
+    // 이 애니메이션을 그릴 때 개체의 발 위치에 맞추는 칸 안의 점(px). 따로 적지 않으면 시트의 발 위치이다.
+    anchorX: number;
+    anchorY: number;
 }
 
 export interface SpriteManifest {
-    cellWidth: number;
-    cellHeight: number;
-    // 칸 안에서 발 중앙의 위치(px).
-    anchorX: number;
-    anchorY: number;
-    // PetView.size(몸 가로폭)에 대응하는 칸 안의 몸 가로폭(px).
+    // PetView.size(몸 가로폭)에 대응하는 칸 안의 몸 가로폭(px). 모든 시트에 같은 배율로 그린다.
     bodyWidth: number;
+    facing: ArtFacing;
     sheets: Record<string, SpriteSheetInfo>;
     poses: Record<PetPose, SpriteAnimation>;
 }
@@ -42,11 +51,16 @@ export function parseManifest(raw: unknown): SpriteManifest {
     const sheetsRaw = record(root.sheets, "sheets");
     const sheets: Record<string, SpriteSheetInfo> = {};
     for (const [name, value] of Object.entries(sheetsRaw)) {
-        const sheet = record(value, `sheets.${name}`);
+        const where = `sheets.${name}`;
+        const sheet = record(value, where);
         sheets[name] = {
-            url: text(sheet.url, `sheets.${name}.url`),
-            columns: positiveInteger(sheet.columns, `sheets.${name}.columns`),
-            rows: positiveInteger(sheet.rows, `sheets.${name}.rows`),
+            url: text(sheet.url, `${where}.url`),
+            columns: positiveInteger(sheet.columns, `${where}.columns`),
+            rows: positiveInteger(sheet.rows, `${where}.rows`),
+            cellWidth: inherited(sheet, root, "cellWidth", where),
+            cellHeight: inherited(sheet, root, "cellHeight", where),
+            anchorX: inherited(sheet, root, "anchorX", where),
+            anchorY: inherited(sheet, root, "anchorY", where),
         };
     }
 
@@ -57,14 +71,20 @@ export function parseManifest(raw: unknown): SpriteManifest {
     }
 
     return {
-        cellWidth: positiveNumber(root.cellWidth, "cellWidth"),
-        cellHeight: positiveNumber(root.cellHeight, "cellHeight"),
-        anchorX: positiveNumber(root.anchorX, "anchorX"),
-        anchorY: positiveNumber(root.anchorY, "anchorY"),
         bodyWidth: positiveNumber(root.bodyWidth, "bodyWidth"),
+        facing: root.facing === undefined ? "right" : oneOf(root.facing, FACINGS, "facing"),
         sheets,
         poses,
     };
+}
+
+// 칸 크기와 발 위치는 시트마다 적는다. 모든 시트가 같으면 최상위에 한 번만 적어도 된다.
+function inherited(sheet: Record<string, unknown>, root: Record<string, unknown>, key: string, where: string): number {
+    const value = sheet[key] ?? root[key];
+    if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+        throw contractError(`${where}.${key} (시트에 없으면 최상위 ${key}) 는 0보다 큰 숫자여야 한다`);
+    }
+    return value;
 }
 
 function parseAnimation(raw: unknown, where: string, sheets: Record<string, SpriteSheetInfo>): SpriteAnimation {
@@ -90,11 +110,18 @@ function parseAnimation(raw: unknown, where: string, sheets: Record<string, Spri
     if (frames.length > 1 && fps === undefined && stepRatio === undefined) {
         throw contractError(`${where} 는 프레임이 여러 개이므로 fps나 stepRatio가 있어야 한다`);
     }
-    return { sheet: sheetName, frames, fps, stepRatio };
+    return {
+        sheet: sheetName,
+        frames,
+        fps,
+        stepRatio,
+        anchorX: animation.anchorX === undefined ? sheet.anchorX : positiveNumber(animation.anchorX, `${where}.anchorX`),
+        anchorY: animation.anchorY === undefined ? sheet.anchorY : positiveNumber(animation.anchorY, `${where}.anchorY`),
+    };
 }
 
 // 지금 그릴 칸 번호를 고른다. seconds는 애니메이션 경과 시간, distance는 걸어서 이동한 거리, size는 몸 가로폭이다.
-export function frameAt(animation: SpriteAnimation, seconds: number, distance: number, size: number): number {
+export function frameAt(animation: Pick<SpriteAnimation, "frames" | "fps" | "stepRatio">, seconds: number, distance: number, size: number): number {
     const count = animation.frames.length;
     let step = 0;
     if (animation.stepRatio !== undefined && size > 0) {
@@ -106,10 +133,10 @@ export function frameAt(animation: SpriteAnimation, seconds: number, distance: n
 }
 
 // 칸 번호의 시트 안 좌상단 좌표(px)를 구한다.
-export function cellOrigin(cell: number, sheet: SpriteSheetInfo, manifest: SpriteManifest): { sx: number; sy: number } {
+export function cellOrigin(cell: number, sheet: SpriteSheetInfo): { sx: number; sy: number } {
     return {
-        sx: (cell % sheet.columns) * manifest.cellWidth,
-        sy: Math.floor(cell / sheet.columns) * manifest.cellHeight,
+        sx: (cell % sheet.columns) * sheet.cellWidth,
+        sy: Math.floor(cell / sheet.columns) * sheet.cellHeight,
     };
 }
 
@@ -129,6 +156,13 @@ function text(value: unknown, where: string): string {
         throw contractError(`${where} 는 비어 있지 않은 문자열이어야 한다`);
     }
     return value;
+}
+
+function oneOf<T extends string>(value: unknown, choices: T[], where: string): T {
+    if (typeof value !== "string" || !(choices as string[]).includes(value)) {
+        throw contractError(`${where} 는 ${choices.map((choice) => `"${choice}"`).join(", ")} 중 하나여야 한다`);
+    }
+    return value as T;
 }
 
 function positiveNumber(value: unknown, where: string): number {
