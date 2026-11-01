@@ -3,7 +3,7 @@
 use crate::habitat::model::dto::{OverlaySnapshot, PatternView, Pose, PetView, SurfaceKind, SurfaceView};
 use crate::pet::model::coat::CoatPattern;
 use crate::pet::model::config::SimConfig;
-use crate::pet::model::pet::{Behavior, Fidget, Pet};
+use crate::pet::model::pet::{Behavior, Fidget, Lounge, Outro, Pet};
 use crate::pet::service::lifecycle_service;
 use crate::utils::geometry::{Rect, Span};
 use crate::world::model::dto::{MonitorArea, Surface, SurfaceKey};
@@ -29,23 +29,17 @@ fn pet_view(pet: &Pet, origin: &Rect, config: &SimConfig) -> Option<PetView> {
     {
         return None;
     }
-    let pose = if pet.is_held()
+    let (pose, outro) = if pet.is_held()
     {
-        Pose::Held
+        (Pose::Held, false)
     }
     else if pet.is_airborne()
     {
-        Pose::Fall
+        (Pose::Fall, false)
     }
     else
     {
-        match pet.behavior
-        {
-            Behavior::Idle => Pose::Idle,
-            Behavior::Walk => Pose::Walk,
-            Behavior::Petted => Pose::Petted,
-            Behavior::Fidget(fidget) => fidget_pose(fidget),
-        }
+        behavior_pose(pet.behavior)
     };
     Some(PetView {
         id: pet.id,
@@ -56,7 +50,31 @@ fn pet_view(pet: &Pet, origin: &Rect, config: &SimConfig) -> Option<PetView> {
         pattern: pattern_view(pet.coat.pattern),
         facing: pet.facing.sign(),
         pose,
+        outro,
     })
+}
+
+/// 발판 위 행동의 자세와, 그 자세를 끝내는 마무리 동작 중인지를 반환한다.
+fn behavior_pose(behavior: Behavior) -> (Pose, bool) {
+    match behavior
+    {
+        Behavior::Idle => (Pose::Idle, false),
+        Behavior::Walk => (Pose::Walk, false),
+        Behavior::Petted => (Pose::Petted, false),
+        Behavior::Fidget(fidget) => (fidget_pose(fidget), false),
+        Behavior::Lounge(lounge) => (lounge_pose(lounge), false),
+        Behavior::Outro(Outro::Petted) => (Pose::Petted, true),
+        Behavior::Outro(Outro::Lounge(lounge)) => (lounge_pose(lounge), true),
+    }
+}
+
+fn lounge_pose(lounge: Lounge) -> Pose {
+    match lounge
+    {
+        Lounge::Doze => Pose::Doze,
+        Lounge::Sleep => Pose::Sleep,
+        Lounge::Roll => Pose::Roll,
+    }
 }
 
 fn fidget_pose(fidget: Fidget) -> Pose {
@@ -162,6 +180,23 @@ mod tests {
             let snapshot = build(std::slice::from_ref(&pet), &[], &second_monitor(), &SimConfig::default(), false);
             assert_eq!(snapshot.pets[0].pose, pose);
         }
+    }
+
+    #[test]
+    fn lounging_pet_shows_its_pose_and_marks_getting_up_as_the_outro() {
+        let mut pet = pet_at(1100.0, 500.0);
+        for (lounge, pose) in [(Lounge::Doze, Pose::Doze), (Lounge::Sleep, Pose::Sleep), (Lounge::Roll, Pose::Roll)]
+        {
+            pet.behavior = Behavior::Lounge(lounge);
+            let snapshot = build(std::slice::from_ref(&pet), &[], &second_monitor(), &SimConfig::default(), false);
+            assert_eq!((snapshot.pets[0].pose, snapshot.pets[0].outro), (pose, false));
+            pet.behavior = Behavior::Outro(Outro::Lounge(lounge));
+            let snapshot = build(std::slice::from_ref(&pet), &[], &second_monitor(), &SimConfig::default(), false);
+            assert_eq!((snapshot.pets[0].pose, snapshot.pets[0].outro), (pose, true));
+        }
+        pet.behavior = Behavior::Outro(Outro::Petted);
+        let snapshot = build(&[pet], &[], &second_monitor(), &SimConfig::default(), false);
+        assert_eq!((snapshot.pets[0].pose, snapshot.pets[0].outro), (Pose::Petted, true));
     }
 
     #[test]

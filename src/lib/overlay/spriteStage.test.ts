@@ -17,6 +17,7 @@ const MANIFEST = parseManifest({
         walk: { sheet: "stand", frames: [2, 3], stepRatio: 0.1 },
         fall: { sheet: "jump", frames: [1], anchorY: 100 },
         held: { sheet: "stand", frames: [3] },
+        sleep: { sheet: "stand", frames: [1], outro: [2, 3], fps: 10 },
     },
 });
 const IMAGES = new Map<string, CanvasImageSource>([
@@ -48,9 +49,9 @@ function fakeStage(): { stage: SpriteStage; draws: DrawCall[] } {
     return { stage: new SpriteStage(context as unknown as CanvasRenderingContext2D, MANIFEST, IMAGES), draws };
 }
 
-function pet(pose: PetPose, x = 100, scaleX = 1): PetFrame {
+function pet(pose: PetPose, x = 100, scaleX = 1, outro = false): PetFrame {
     return {
-        view: { id: 1, x, y: 300, size: SIZE, furColor: 0xffffff, pattern: "solid", facing: scaleX, pose },
+        view: { id: 1, x, y: 300, size: SIZE, furColor: 0xffffff, pattern: "solid", facing: scaleX, pose, outro },
         x,
         y: 300,
         scaleX,
@@ -93,6 +94,23 @@ describe("SpriteStage", () => {
         stage.draw([pet("held")], 1, 0.1);
         stage.draw([pet("idle")], 1, 0.05);
         expect(lastCellX(draws)).toBe(0);
+    });
+
+    it("plays the outro once from the moment the pet starts getting up, then holds its last frame", () => {
+        const { stage, draws } = fakeStage();
+        stage.draw([pet("sleep")], 1, 0);
+        stage.draw([pet("sleep")], 1, 5);
+        expect(lastCellX(draws)).toBe(120);
+        // 자세가 시작되고 한참 뒤에 마무리를 시작해도 outro 첫 칸부터 재생한다.
+        stage.draw([pet("sleep", 100, 1, true)], 1, 0.05);
+        expect(lastCellX(draws)).toBe(240);
+        stage.draw([pet("sleep", 100, 1, true)], 1, 0.15);
+        expect(lastCellX(draws)).toBe(360);
+        stage.draw([pet("sleep", 100, 1, true)], 1, 1);
+        expect(lastCellX(draws)).toBe(360);
+        // 마무리가 끝나 같은 자세로 돌아오면 반복 칸을 다시 그린다.
+        stage.draw([pet("sleep")], 1, 0.1);
+        expect(lastCellX(draws)).toBe(120);
     });
 
     it("counts walking distance from the start of each walk", () => {

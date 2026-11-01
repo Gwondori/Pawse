@@ -28,6 +28,12 @@ pub enum Pose {
     Sniff,
     /// 잔동작: 귀 닦기.
     Groom,
+    /// 앉아서 졸기.
+    Doze,
+    /// 엎드려 자기.
+    Sleep,
+    /// 배를 보이고 누워 뒹굴기.
+    Roll,
 }
 
 /// 무늬. 프론트엔드 types/overlay.ts 의 CoatPattern과 이름이 같아야 한다.
@@ -63,6 +69,8 @@ pub struct PetView {
     /// 진행 방향(-1 왼쪽, 1 오른쪽).
     pub facing: f64,
     pub pose: Pose,
+    /// 자세를 끝내는 마무리 동작(눈 뜨기, 일어나기) 중이다. 그림은 sprite.json의 outro 칸을 한 번 재생한다.
+    pub outro: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

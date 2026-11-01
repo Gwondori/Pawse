@@ -31,12 +31,16 @@
 | `sheets` | 시트 이름 → `{ url, columns, rows, cellWidth, cellHeight, anchorX, anchorY }`. 이미지 크기는 칸 크기 × 칸 수와 같아야 한다 |
 | `cellWidth`, `cellHeight` | 칸 하나의 크기(px). 시트에 적지 않으면 최상위 값을 쓴다 |
 | `anchorX`, `anchorY` | 칸 안에서 발 중앙의 위치(px). 시트에 적지 않으면 최상위 값을 쓴다 |
-| `poses` | 자세 → 애니메이션. `idle`, `walk`, `fall`, `held`는 반드시 있어야 한다. `petted`(커서가 몸 위에 머물러 쓰다듬어지는 중)와 잔동작 `look`(둘러보기), `sniff`(킁킁거리기), `groom`(귀 닦기)은 없으면 `idle`로 그린다 |
+| `poses` | 자세 → 애니메이션. `idle`, `walk`, `fall`, `held`는 반드시 있어야 한다. `petted`(커서가 몸 위에 머물러 쓰다듬어지는 중), 잔동작 `look`(둘러보기), `sniff`(킁킁거리기), `groom`(귀 닦기), 앉거나 누워 쉬는 `doze`(앉아 졸기), `sleep`(엎드려 자기), `roll`(배를 보이고 뒹굴기)은 없으면 `idle`로 그린다 |
 
-애니메이션은 `{ sheet, intro, frames, fps | stepRatio, anchorX, anchorY }` 이다.
+애니메이션은 `{ sheet, intro, frames, outro, fps | stepRatio, anchorX, anchorY }` 이다.
 
 - `frames`: 시트 칸 번호 목록(왼쪽 위가 0, 행 순서). 이 순서로 반복한다. 끝에서 처음으로 이어지는 동작이 자연스러워야 한다.
 - `intro`: (선택) 자세가 시작될 때 `frames`보다 먼저 한 번만 재생하는 칸 번호 목록. 서 있다가 눈을 감는 것처럼, 반복할 동작으로 들어가는 칸을 적는다.
+- `outro`: (선택) 자세를 끝낼 때 한 번만 재생하는 칸 번호 목록. 다 재생하면 마지막 칸에 머문다. `fps`가 있어야 한다.
+  눈을 뜨거나 앉았다가 일어나는 것처럼, 서 있는 자세로 돌아오는 칸을 적는다. 그림에 일어나는 칸이 없으면 앉거나 눕는 칸을 거꾸로 적어도 된다.
+  시뮬레이션이 마무리 시간(`SimConfig`의 `*_outro_seconds`) 동안 펫을 제자리에 두므로, 칸 수 / `fps`를 그 시간에 맞춘다.
+  지금 마무리 동작이 있는 자세는 `petted`, `doze`, `sleep`, `roll`이다. 다른 자세에 적은 outro는 쓰이지 않는다.
 - `fps`: 시간에 따라 넘긴다. `idle`처럼 제자리 동작에 쓴다.
 - `stepRatio`: 실제로 이동한 거리에 따라 넘긴다. 프레임 하나를 넘길 때까지 이동하는 거리를 몸 가로폭 대비로 적는다.
   걷기에 쓰면 이동 속도와 관계없이 발이 미끄러져 보이지 않는다. 한 걸음이 4프레임이고 한 걸음에 몸폭의 0.8배를 나아가는 그림이면 0.2이다.
@@ -50,6 +54,8 @@
 - 잔동작(`look`, `sniff`, `groom`)은 쉬는 동안 한 번씩 하는 동작이다. 서 있는 자세로 시작해 서 있는 자세로 끝나는 칸을 적는다.
   시뮬레이션이 잔동작을 정해진 시간(`SimConfig::fidget_seconds`) 동안 유지하므로, 칸 수 / `fps`를 그 시간에 맞춘다.
   길이가 짧으면 동작이 한 바퀴 더 돌고, 길면 중간에 잘린다.
+- 앉거나 눕는 자세(`doze`, `sleep`, `roll`)는 `intro`로 앉거나 눕고, `frames`를 반복하다가, `outro`로 일어난다.
+  쉬는 시간은 8초 이상(`SimConfig::lounge_time`)이므로 `intro`는 그보다 충분히 짧게 한다.
 
 ## 지금 들어 있는 토끼
 
@@ -66,7 +72,10 @@
 | `walk` | `locomotion-calm-walk` | 10~26 한 주기. 서 있는 자세에 가장 가까운 17번부터 시작한다 |
 | `fall` | `locomotion-jump-cycle` | 17 (뛰어내리는 자세). 가장 낮은 점을 발 위치로 적었다 |
 | `held` | `drag-and-drop` | 7~14 (8fps, 들려서 버둥거린다) |
-| `petted` | `happy-petting-reaction` | 1~5로 눈을 감고, 6~23을 반복한다 (8fps) |
+| `petted` | `happy-petting-reaction` | 1~5로 눈을 감고, 6~23을 반복한다. 끝날 때 26~29로 눈을 뜬다 (8fps) |
+| `doze` | `sitting-doze-idle` | 0~12로 앉아 졸기 시작, 13~17 왕복(꾸벅꾸벅) 6번 뒤 18~31(화들짝 깼다가 다시 졺)을 반복. 끝날 때 18~24로 깨고 4~0으로 일어선다 (8fps) |
+| `sleep` | `sleep-prone-anim` | 0~15로 엎드리고, 16~31(zzz)을 반복. 끝날 때 15~0을 거꾸로 재생해 일어선다 (8fps) |
+| `roll` | `ground-roll-over` | 0~7로 벌러덩 눕고, 8~31(버둥, 데굴)을 반복. 끝날 때 5~0을 거꾸로 재생해 일어선다 (8fps) |
 | `look` | `idle-look-around` | 0~31 (8fps, 4초. 위·뒤, 반대쪽을 둘러본다) |
 | `sniff` | `sniff-idle-motion` | 0~31 (8fps, 4초. 코를 들고 킁킁거린다). `idle/`의 파일을 쓴다 |
 | `groom` | `ear-clean-idle` | 0~31 (8fps, 4초. 귀를 내려 앞발로 닦는다) |
@@ -76,4 +85,4 @@
 - 트레이 메뉴의 "발판 표시"를 켜고 발이 선에 닿아 있는지 본다.
 - 로그 뷰어에서 `스프라이트`로 검색해 에셋 로드 결과를 확인한다.
 - `npm test`가 `public/sprites/sprite.json`이 계약을 지키는지, 적힌 칸 크기가 실제 이미지와 맞는지,
-  잔동작 길이가 시뮬레이션의 `fidget_seconds`와 같은지 검사한다.
+  잔동작과 마무리 동작의 길이가 시뮬레이션 값과 같은지, 앉거나 눕는 intro가 쉬는 시간보다 충분히 짧은지 검사한다.

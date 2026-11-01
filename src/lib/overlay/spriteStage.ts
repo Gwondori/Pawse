@@ -46,6 +46,8 @@ interface ActorState {
     lastX: number;
     // 지금 자세에서 걸어서 이동한 거리. 걷기 프레임을 고르는 데 쓴다.
     walked: number;
+    // 마무리 동작(outro)이 시작된 무대 시각(초). 마무리 중이 아니면 null이다.
+    outroStartedAt: number | null;
 }
 
 // 하나의 2D 캔버스에 여러 개체를 스프라이트로 그린다.
@@ -82,23 +84,29 @@ export class SpriteStage {
         this.context.clearRect(0, 0, this.context.canvas.width, this.context.canvas.height);
     }
 
-    // 이 모니터에 보이는 개체의 상태만 유지하고, 자세가 바뀐 시각과 걷는 동안 이동한 거리를 기록한다.
+    // 이 모니터에 보이는 개체의 상태만 유지하고, 자세가 바뀐 시각, 걷는 동안 이동한 거리, 마무리 동작이 시작된 시각을 기록한다.
     private sync(frames: PetFrame[]): void {
         const visible = new Set<number>();
         for (const frame of frames) {
-            const { id, pose } = frame.view;
+            const { id, pose, outro } = frame.view;
             visible.add(id);
             const actor = this.actors.get(id);
             if (!actor) {
-                this.actors.set(id, { pose, poseStartedAt: this.clock, lastX: frame.x, walked: 0 });
+                this.actors.set(id, { pose, poseStartedAt: this.clock, lastX: frame.x, walked: 0, outroStartedAt: outro ? this.clock : null });
                 continue;
             }
             if (actor.pose !== pose) {
                 actor.pose = pose;
                 actor.poseStartedAt = this.clock;
                 actor.walked = 0;
+                actor.outroStartedAt = null;
             } else if (pose === "walk") {
                 actor.walked += Math.abs(frame.x - actor.lastX);
+            }
+            if (!outro) {
+                actor.outroStartedAt = null;
+            } else if (actor.outroStartedAt === null) {
+                actor.outroStartedAt = this.clock;
             }
             actor.lastX = frame.x;
         }
@@ -120,7 +128,8 @@ export class SpriteStage {
         if (!image || !actor) {
             return;
         }
-        const cell = frameAt(animation, this.clock - actor.poseStartedAt, actor.walked, frame.view.size);
+        const outroSeconds = actor.outroStartedAt === null ? null : this.clock - actor.outroStartedAt;
+        const cell = frameAt(animation, this.clock - actor.poseStartedAt, actor.walked, frame.view.size, outroSeconds);
         const { sx, sy } = cellOrigin(cell, sheet);
         const scale = (frame.view.size / manifest.bodyWidth) * ratio;
         const mirror = manifest.facing === "left" ? -1 : 1;

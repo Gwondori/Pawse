@@ -13,6 +13,9 @@ const OPTIONAL_POSES: Partial<Record<PetPose, PetPose>> = {
     look: "idle",
     sniff: "idle",
     groom: "idle",
+    doze: "idle",
+    sleep: "idle",
+    roll: "idle",
 };
 
 // 그림 속 동물이 바라보는 방향. 반대 방향은 코드가 좌우 반전으로 그린다.
@@ -39,6 +42,8 @@ export interface SpriteAnimation {
     intro: number[];
     // 시트 안 칸 번호(왼쪽 위부터 행 순서) 목록. 이 순서로 반복한다.
     frames: number[];
+    // 자세를 끝내는 마무리 동작(PetView.outro)에서 한 번 재생하는 칸 번호 목록. 다 재생하면 마지막 칸에 머문다.
+    outro: number[];
     fps?: number;
     // 프레임 하나를 넘길 때까지 이동하는 거리(몸 가로폭 대비). 걷기에 쓰면 발이 미끄러져 보이지 않는다.
     stepRatio?: number;
@@ -110,20 +115,28 @@ function parseAnimation(raw: unknown, where: string, sheets: Record<string, Spri
     if (!Array.isArray(animation.frames) || animation.frames.length === 0) {
         throw contractError(`${where}.frames 는 비어 있지 않은 배열이어야 한다`);
     }
-    if (animation.intro !== undefined && !Array.isArray(animation.intro)) {
-        throw contractError(`${where}.intro 는 배열이어야 한다`);
+    for (const key of ["intro", "outro"]) {
+        if (animation[key] !== undefined && !Array.isArray(animation[key])) {
+            throw contractError(`${where}.${key} 는 배열이어야 한다`);
+        }
     }
-    const intro = cells(animation.intro ?? [], `${where}.intro`, sheet);
+    const intro = cells((animation.intro as unknown[] | undefined) ?? [], `${where}.intro`, sheet);
     const frames = cells(animation.frames, `${where}.frames`, sheet);
+    const outro = cells((animation.outro as unknown[] | undefined) ?? [], `${where}.outro`, sheet);
     const fps = animation.fps === undefined ? undefined : positiveNumber(animation.fps, `${where}.fps`);
     const stepRatio = animation.stepRatio === undefined ? undefined : positiveNumber(animation.stepRatio, `${where}.stepRatio`);
-    if (intro.length + frames.length > 1 && fps === undefined && stepRatio === undefined) {
+    if (intro.length + frames.length + outro.length > 1 && fps === undefined && stepRatio === undefined) {
         throw contractError(`${where} 는 프레임이 여러 개이므로 fps나 stepRatio가 있어야 한다`);
+    }
+    // 마무리 동작은 제자리에서 하므로 시간으로만 넘길 수 있다.
+    if (outro.length > 0 && fps === undefined) {
+        throw contractError(`${where}.outro 는 시간으로 재생하므로 fps가 있어야 한다`);
     }
     return {
         sheet: sheetName,
         intro,
         frames,
+        outro,
         fps,
         stepRatio,
         anchorX: animation.anchorX === undefined ? sheet.anchorX : positiveNumber(animation.anchorX, `${where}.anchorX`),
@@ -144,7 +157,13 @@ function cells(raw: unknown[], where: string, sheet: SpriteSheetInfo): number[] 
 
 // 지금 그릴 칸 번호를 고른다. seconds는 자세가 시작된 뒤 지난 시간, distance는 그동안 걸어서 이동한 거리, size는 몸 가로폭이다.
 // intro가 있으면 한 번 재생한 뒤 frames를 반복한다.
-export function frameAt(animation: Pick<SpriteAnimation, "frames" | "fps" | "stepRatio"> & { intro?: number[] }, seconds: number, distance: number, size: number): number {
+// outroSeconds는 마무리 동작이 시작된 뒤 지난 시간이다(마무리 중이 아니면 null). outro가 있으면 한 번 재생하고 마지막 칸에 머문다.
+export function frameAt(animation: Pick<SpriteAnimation, "frames" | "fps" | "stepRatio"> & { intro?: number[]; outro?: number[] }, seconds: number, distance: number, size: number, outroSeconds: number | null = null): number {
+    const outro = animation.outro ?? [];
+    if (outroSeconds !== null && outro.length > 0 && animation.fps !== undefined) {
+        const step = Math.max(0, Math.floor(outroSeconds * animation.fps));
+        return outro[Math.min(step, outro.length - 1)];
+    }
     const intro = animation.intro ?? [];
     const count = animation.frames.length;
     let step = 0;

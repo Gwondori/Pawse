@@ -11,6 +11,34 @@ pub enum Behavior {
     Petted,
     /// 쉬는 동안 제자리에서 하는 잔동작. 서 있는 자세로 시작해 서 있는 자세로 끝난다.
     Fidget(Fidget),
+    /// 앉거나 누워 오래 쉰다. 시간이 다 되거나 쓰다듬으면 일어난다(Outro).
+    Lounge(Lounge),
+    /// 앞 행동의 마무리 동작(눈 뜨기, 일어나기). 이 동안은 제자리에 있고, 끝나면 다음 행동을 고른다.
+    Outro(Outro),
+}
+
+/// 앉거나 누워 쉬는 방법.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lounge {
+    /// 앉아서 꾸벅꾸벅 존다.
+    Doze,
+    /// 엎드려 잔다.
+    Sleep,
+    /// 배를 보이고 누워 뒹군다.
+    Roll,
+}
+
+impl Lounge {
+    pub const ALL: [Lounge; 3] = [Lounge::Doze, Lounge::Sleep, Lounge::Roll];
+}
+
+/// 마무리 동작이 있는 행동.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outro {
+    /// 쓰다듬기가 끝나 감았던 눈을 뜬다.
+    Petted,
+    /// 앉거나 누워 있다가 일어난다.
+    Lounge(Lounge),
 }
 
 /// 잔동작 종류.

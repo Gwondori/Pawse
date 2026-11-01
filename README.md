@@ -11,13 +11,16 @@ picked up with the mouse.
 - **Platforms** — the top edge of every window, the top of the Dock, and the
   bottom of each screen. Parts of an edge hidden behind another window do not
   count. Pets walk behind the Dock to get from one side to the other.
-- **Resting** — between walks a pet stands still or, about half the time, does
-  something on the spot: looks around, sniffs the air or cleans an ear. Each of
-  these plays to the end before the pet moves on.
+- **Resting** — between walks a pet stands still, or does something on the
+  spot: looks around, sniffs the air or cleans an ear. Now and then it settles
+  in for a while instead: it sits down and dozes off, lies down to sleep, or
+  rolls onto its back, and gets up again before it moves on. Each of these plays
+  to the end.
 - **Moving windows** — a pet keeps its place on the screen and only follows the
   window's height. If the window slides out from under it, it falls.
 - **Mouse** — rest the cursor on a pet to pet it: it stops, closes its eyes
-  happily, and carries on shortly after the cursor leaves. A cursor that has not
+  happily, and opens them again shortly after the cursor leaves. A pet that is
+  dozing or lying down gets up first. A cursor that has not
   moved for a few seconds does not count, so a pet never gets stuck under a
   parked cursor. Drag a pet to pick it up; let go and it drops straight down.
 - **Tray menu** — adopt another pet, show the platforms as debug lines, open

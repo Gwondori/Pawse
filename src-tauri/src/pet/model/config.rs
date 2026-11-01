@@ -2,6 +2,8 @@
 
 use rand::Rng;
 
+use crate::pet::model::pet::{Lounge, Outro};
+
 /// 초 단위 범위. 이 범위에서 균등 분포로 값을 뽑는다.
 #[derive(Debug, Clone, Copy)]
 pub struct SecondsRange {
@@ -44,11 +46,20 @@ pub struct SimConfig {
     pub walk_chance: f64,
     /// 걷기를 고를 때 방향을 바꿀 확률.
     pub turn_chance: f64,
-    /// 걷지 않기로 했을 때 그냥 서 있는 대신 잔동작(둘러보기, 킁킁, 귀 닦기)을 할 확률.
+    /// 걷지 않기로 했을 때 앉거나 누워 오래 쉴(졸기, 잠, 뒹굴기) 확률.
+    pub lounge_chance: f64,
+    /// 앉거나 누워 있는 시간. 앉거나 눕는 그림(sprite.json의 intro)보다 길어야 한다. 일어나는 시간은 따로 더해진다.
+    pub lounge_time: SecondsRange,
+    /// 걷지도 오래 쉬지도 않기로 했을 때 그냥 서 있는 대신 잔동작(둘러보기, 킁킁, 귀 닦기)을 할 확률.
     pub fidget_chance: f64,
     /// 잔동작 한 번의 길이(초). 그림이 끝까지 재생되어 서 있는 자세로 돌아온 뒤 다음 행동으로 넘어가도록
     /// sprite.json의 해당 자세 칸 수 / fps로 맞춘다.
     pub fidget_seconds: f64,
+    /// 마무리 동작의 길이(초). 이 시간 동안 제자리에 머문다. sprite.json 해당 자세의 outro 칸 수 / fps로 맞춘다.
+    pub petted_outro_seconds: f64,
+    pub doze_outro_seconds: f64,
+    pub sleep_outro_seconds: f64,
+    pub roll_outro_seconds: f64,
     /// 발판 가장자리에 닿았을 때 뛰어내릴 확률(나머지는 돌아선다).
     pub edge_drop_chance: f64,
     /// 커서가 몸 위에 이만큼 머물러야 쓰다듬는 것으로 본다(초). 커서가 지나가기만 할 때는 반응하지 않는다.
@@ -78,15 +89,35 @@ impl Default for SimConfig {
             walk_time: SecondsRange { min: 2.0, max: 6.0 },
             walk_chance: 0.6,
             turn_chance: 0.5,
+            lounge_chance: 0.2,
+            lounge_time: SecondsRange { min: 8.0, max: 20.0 },
             fidget_chance: 0.5,
             // 토끼 잔동작 그림(look-around, sniff, ear-clean)은 모두 32칸이고 8fps로 재생한다.
             fidget_seconds: 4.0,
+            // 토끼 마무리 동작 칸 수 / 8fps. 눈 뜨기 4칸, 졸다 깨어 일어나기 12칸, 자다 일어나기 16칸, 뒹굴다 일어나기 6칸.
+            petted_outro_seconds: 0.5,
+            doze_outro_seconds: 1.5,
+            sleep_outro_seconds: 2.0,
+            roll_outro_seconds: 0.75,
             edge_drop_chance: 0.35,
             petting_delay: 0.3,
             petting_linger: 0.8,
             petting_patience: 3.0,
             rescue_margin: 400.0,
             initial_population: 1,
+        }
+    }
+}
+
+impl SimConfig {
+    /// 마무리 동작의 길이(초).
+    pub fn outro_seconds(&self, outro: Outro) -> f64 {
+        match outro
+        {
+            Outro::Petted => self.petted_outro_seconds,
+            Outro::Lounge(Lounge::Doze) => self.doze_outro_seconds,
+            Outro::Lounge(Lounge::Sleep) => self.sleep_outro_seconds,
+            Outro::Lounge(Lounge::Roll) => self.roll_outro_seconds,
         }
     }
 }

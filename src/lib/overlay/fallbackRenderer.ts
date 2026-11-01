@@ -19,7 +19,7 @@ const SPOT_RADIUS_RATIO = 0.16;
 const WALK_BOB_RATIO = 0.06;
 const WALK_BOB_PERIOD_MS = 250;
 
-// 자세별 세로 늘림 비율. 떨어질 때와 잡혀 매달릴 때 몸이 길어진다.
+// 자세별 세로 늘림 비율. 떨어질 때와 잡혀 매달릴 때 몸이 길어지고, 앉거나 누우면 납작해진다.
 const POSE_STRETCH: Record<PetPose, number> = {
     idle: 1,
     walk: 1,
@@ -29,6 +29,9 @@ const POSE_STRETCH: Record<PetPose, number> = {
     look: 1,
     sniff: 1,
     groom: 1,
+    doze: 0.85,
+    sleep: 0.7,
+    roll: 0.7,
 };
 
 const SURFACE_STROKE: Record<SurfaceKind, string> = {

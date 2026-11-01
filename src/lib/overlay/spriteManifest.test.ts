@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import bundledManifest from "../../../public/sprites/sprite.json";
 import { cellOrigin, frameAt, parseManifest } from "./spriteManifest";
+import type { PetPose } from "../../types/overlay";
 
 const VALID = {
     cellWidth: 100,
@@ -38,10 +39,21 @@ const PER_SHEET = {
 
 const SPRITES_DIR = resolve(__dirname, "../../../public/sprites");
 
-// 잔동작 자세. 시뮬레이션은 잔동작을 SimConfig::fidget_seconds(src-tauri/src/pet/model/config.rs) 동안 유지한다.
-// 잔동작 그림의 칸 수나 fps를 바꾸면 이 값과 fidget_seconds를 함께 고친다.
+// 시뮬레이션이 자세를 유지하는 시간. src-tauri/src/pet/model/config.rs 의 SimConfig 기본값과 같다.
+// 그림의 칸 수나 fps를 바꾸면 이 값들과 SimConfig를 함께 고친다.
+// 잔동작은 fidget_seconds 동안 유지한다.
 const FIDGET_POSES = ["look", "sniff", "groom"] as const;
 const FIDGET_SECONDS = 4;
+// 앉거나 누워 쉬는 시간은 lounge_time.min 이상이다. 앉거나 눕는 intro가 이보다 충분히 짧아야 한다.
+const LOUNGE_POSES = ["doze", "sleep", "roll"] as const;
+const LOUNGE_MIN_SECONDS = 8;
+// 마무리 동작(outro)은 *_outro_seconds 동안 유지한다.
+const OUTRO_SECONDS: Partial<Record<PetPose, number>> = {
+    petted: 0.5,
+    doze: 1.5,
+    sleep: 2,
+    roll: 0.75,
+};
 
 // PNG 파일의 크기. 시그니처(8바이트) 다음에 오는 IHDR 청크에 너비와 높이가 있다.
 function pngSize(path: string): { width: number; height: number } {
@@ -102,13 +114,26 @@ describe("parseManifest", () => {
         expect(parseManifest({ ...VALID, poses }).poses.petted).toMatchObject({ intro: [5], frames: [6] });
     });
 
-    it("draws the fidget poses like idle when the art has none", () => {
+    it("draws the fidget and lounge poses like idle when the art has none", () => {
         const manifest = parseManifest(VALID);
-        for (const pose of FIDGET_POSES) {
+        for (const pose of [...FIDGET_POSES, ...LOUNGE_POSES]) {
             expect(manifest.poses[pose]).toEqual(manifest.poses.idle);
         }
         const poses = { ...VALID.poses, sniff: { sheet: "main", frames: [4, 5], fps: 4 } };
         expect(parseManifest({ ...VALID, poses }).poses.sniff).toMatchObject({ frames: [4, 5] });
+    });
+
+    it("reads outro frames and has none by default", () => {
+        expect(parseManifest(VALID).poses.idle.outro).toEqual([]);
+        const poses = { ...VALID.poses, sleep: { sheet: "main", intro: [0], frames: [1], outro: [2, 3], fps: 4 } };
+        expect(parseManifest({ ...VALID, poses }).poses.sleep).toMatchObject({ intro: [0], frames: [1], outro: [2, 3] });
+    });
+
+    it("rejects outro frames outside the sheet or without fps", () => {
+        const outside = { ...VALID.poses, sleep: { sheet: "main", frames: [1], outro: [9], fps: 4 } };
+        expect(() => parseManifest({ ...VALID, poses: outside })).toThrow(/poses.sleep.outro\[0\]/);
+        const untimed = { ...VALID.poses, sleep: { sheet: "main", frames: [4, 5], outro: [6], stepRatio: 0.25 } };
+        expect(() => parseManifest({ ...VALID, poses: untimed })).toThrow(/poses.sleep.outro 는 시간으로/);
     });
 
     it("rejects intro frames outside the sheet", () => {
@@ -152,6 +177,22 @@ describe("bundled sprites", () => {
             expect({ pose, seconds }).toEqual({ pose, seconds: FIDGET_SECONDS });
         }
     });
+
+    it("play each outro exactly as long as the simulation holds it", () => {
+        for (const [pose, expected] of Object.entries(OUTRO_SECONDS) as [PetPose, number][]) {
+            const animation = manifest.poses[pose];
+            const seconds = animation.outro.length / (animation.fps ?? Number.NaN);
+            expect({ pose, seconds }).toEqual({ pose, seconds: expected });
+        }
+    });
+
+    it("settle down well within the shortest lounge", () => {
+        for (const pose of LOUNGE_POSES) {
+            const animation = manifest.poses[pose];
+            const seconds = animation.intro.length / (animation.fps ?? Number.NaN);
+            expect(seconds).toBeLessThan(LOUNGE_MIN_SECONDS / 2);
+        }
+    });
 });
 
 describe("frameAt", () => {
@@ -178,6 +219,17 @@ describe("frameAt", () => {
         const withIntro = { intro: [1, 2], frames: [5, 6, 7], fps: 4 };
         const shown = [0, 0.25, 0.5, 0.75, 1, 1.25, 1.5].map((seconds) => frameAt(withIntro, seconds, 0, 40));
         expect(shown).toEqual([1, 2, 5, 6, 7, 5, 6]);
+    });
+
+    it("plays the outro once while ending and then holds its last frame", () => {
+        const withOutro = { frames: [5, 6, 7], outro: [3, 2], fps: 4 };
+        const shown = [0, 0.25, 0.5, 2].map((outroSeconds) => frameAt(withOutro, 10, 0, 40, outroSeconds));
+        expect(shown).toEqual([3, 2, 2, 2]);
+        expect(frameAt(withOutro, 0.25, 0, 40, null)).toBe(6);
+    });
+
+    it("keeps looping while ending when there is no outro", () => {
+        expect(frameAt(timed, 0.25, 0, 40, 0)).toBe(11);
     });
 });
 

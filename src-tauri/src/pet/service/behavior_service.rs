@@ -1,9 +1,9 @@
-//! 발판 위 행동(대기/걷기/잔동작/쓰다듬기) 상태 머신.
+//! 발판 위 행동(대기/걷기/잔동작/앉거나 눕기/쓰다듬기) 상태 머신.
 
 use rand::Rng;
 
 use crate::pet::model::config::SimConfig;
-use crate::pet::model::pet::{Behavior, Fidget, Pet};
+use crate::pet::model::pet::{Behavior, Fidget, Lounge, Outro, Pet};
 
 /// 현재 행동 시간이 끝났을 때 다음 행동을 고른다.
 pub fn choose_next(pet: &mut Pet, config: &SimConfig, rng: &mut impl Rng) {
@@ -15,6 +15,10 @@ pub fn choose_next(pet: &mut Pet, config: &SimConfig, rng: &mut impl Rng) {
         {
             pet.facing = pet.facing.reversed();
         }
+    }
+    else if rng.gen_bool(config.lounge_chance)
+    {
+        lounge(pet, config, rng);
     }
     else if rng.gen_bool(config.fidget_chance)
     {
@@ -39,19 +43,62 @@ fn fidget(pet: &mut Pet, config: &SimConfig, rng: &mut impl Rng) {
     pet.behavior_left = config.fidget_seconds;
 }
 
-/// 쓰다듬기를 받는다. 커서가 몸 위에 머무는 동안 매 틱 부르며, 커서가 떠나면 petting_linger 뒤에 다음 행동을 고른다.
-pub fn stroke(pet: &mut Pet, config: &SimConfig) {
-    pet.behavior = Behavior::Petted;
-    pet.behavior_left = config.petting_linger;
+/// 앉거나 누워 쉬는 방법 하나를 고른다. 시간이 다 되면 일어나는 동작을 거친다.
+fn lounge(pet: &mut Pet, config: &SimConfig, rng: &mut impl Rng) {
+    let kind = Lounge::ALL[rng.gen_range(0..Lounge::ALL.len())];
+    pet.behavior = Behavior::Lounge(kind);
+    pet.behavior_left = config.lounge_time.sample(rng);
 }
 
-/// 행동 시간을 dt만큼 소모하고, 끝났으면 다음 행동을 고른다.
+/// 쓰다듬기를 받는다. 커서가 몸 위에 머무는 동안 매 틱 부르며, 커서가 떠나면 petting_linger 뒤에 눈을 뜨고 다음 행동을 고른다.
+/// 앉거나 누워 있으면 먼저 일어나고, 일어나는 동안에는 기다린다. 다 일어난 뒤에도 커서가 있으면 그때 쓰다듬어진다.
+pub fn stroke(pet: &mut Pet, config: &SimConfig) {
+    match pet.behavior
+    {
+        Behavior::Lounge(kind) => start_outro(pet, Outro::Lounge(kind), config),
+        Behavior::Outro(Outro::Lounge(_)) => {}
+        _ =>
+        {
+            pet.behavior = Behavior::Petted;
+            pet.behavior_left = config.petting_linger;
+        }
+    }
+}
+
+/// 행동 시간을 dt만큼 소모하고, 끝났으면 마무리 동작을 시작하거나 다음 행동을 고른다.
 pub fn advance(pet: &mut Pet, config: &SimConfig, dt: f64, rng: &mut impl Rng) {
     pet.behavior_left -= dt;
-    if pet.behavior_left <= 0.0
+    if pet.behavior_left > 0.0
     {
-        choose_next(pet, config, rng);
+        return;
     }
+    // 일어나거나 눈을 뜬 뒤에는 잠깐 서 있다가 다음 행동을 고른다.
+    // 커서가 그대로 있으면 서 있는 채로 쓰다듬어지고, 막 일어난 펫이 곧바로 다시 앉았다가 깨는 일이 없다.
+    if let Behavior::Outro(_) = pet.behavior
+    {
+        rest(pet, config, rng);
+        return;
+    }
+    match outro_of(pet.behavior)
+    {
+        Some(outro) if config.outro_seconds(outro) > 0.0 => start_outro(pet, outro, config),
+        _ => choose_next(pet, config, rng),
+    }
+}
+
+/// 끝날 때 마무리 동작을 거치는 행동이면 그 동작을 반환한다.
+fn outro_of(behavior: Behavior) -> Option<Outro> {
+    match behavior
+    {
+        Behavior::Petted => Some(Outro::Petted),
+        Behavior::Lounge(kind) => Some(Outro::Lounge(kind)),
+        _ => None,
+    }
+}
+
+fn start_outro(pet: &mut Pet, outro: Outro, config: &SimConfig) {
+    pet.behavior = Behavior::Outro(outro);
+    pet.behavior_left = config.outro_seconds(outro);
 }
 
 #[cfg(test)]
@@ -76,9 +123,122 @@ mod tests {
         }
     }
 
-    /// 걷지 않는 설정. fidget_chance만큼 잔동작을 고른다.
+    /// 걷지도 앉거나 눕지도 않는 설정. fidget_chance만큼 잔동작을 고른다.
     fn staying_config(fidget_chance: f64) -> SimConfig {
-        SimConfig { walk_chance: 0.0, fidget_chance, ..SimConfig::default() }
+        SimConfig { walk_chance: 0.0, lounge_chance: 0.0, fidget_chance, ..SimConfig::default() }
+    }
+
+    /// 걷지 않고 늘 앉거나 눕는 설정.
+    fn lounging_config() -> SimConfig {
+        SimConfig { walk_chance: 0.0, lounge_chance: 1.0, ..SimConfig::default() }
+    }
+
+    /// 틱 간격. 이진수로 정확히 나누어떨어지는 값을 써서 남은 시간 계산에 누적 오차가 없게 한다.
+    const STEP: f64 = 0.25;
+
+    /// seconds 동안 STEP 간격으로 진행한다.
+    fn run(pet: &mut Pet, config: &SimConfig, seconds: f64, rng: &mut StdRng) {
+        for _ in 0..(seconds / STEP).round() as usize
+        {
+            advance(pet, config, STEP, rng);
+        }
+    }
+
+    #[test]
+    fn resting_pet_sometimes_lounges_and_gets_up_afterwards() {
+        let config = lounging_config();
+        let mut rng = StdRng::seed_from_u64(5);
+        let mut pet = resting_pet();
+        choose_next(&mut pet, &config, &mut rng);
+        let Behavior::Lounge(kind) = pet.behavior else {
+            panic!("앉거나 눕지 않았다: {:?}", pet.behavior);
+        };
+        assert!(config.lounge_time.min <= pet.behavior_left && pet.behavior_left <= config.lounge_time.max);
+
+        // 쉬는 시간이 끝나면 일어나는 동작을 하고, 그 뒤에는 잠깐 서 있는다.
+        pet.behavior_left = 1.0;
+        run(&mut pet, &config, 1.0, &mut rng);
+        assert_eq!(pet.behavior, Behavior::Outro(Outro::Lounge(kind)));
+        assert_eq!(pet.behavior_left, config.outro_seconds(Outro::Lounge(kind)));
+        run(&mut pet, &config, config.outro_seconds(Outro::Lounge(kind)) - STEP, &mut rng);
+        assert_eq!(pet.behavior, Behavior::Outro(Outro::Lounge(kind)));
+        run(&mut pet, &config, STEP, &mut rng);
+        assert_eq!(pet.behavior, Behavior::Idle);
+    }
+
+    #[test]
+    fn every_lounge_gets_picked() {
+        let config = lounging_config();
+        let mut rng = StdRng::seed_from_u64(5);
+        let mut pet = resting_pet();
+        let mut seen = Vec::new();
+        for _ in 0..100
+        {
+            choose_next(&mut pet, &config, &mut rng);
+            if let Behavior::Lounge(kind) = pet.behavior
+            {
+                if !seen.contains(&kind)
+                {
+                    seen.push(kind);
+                }
+            }
+        }
+        assert_eq!(seen.len(), Lounge::ALL.len());
+    }
+
+    #[test]
+    fn stroking_a_lounging_pet_wakes_it_before_it_is_petted() {
+        let config = SimConfig::default();
+        let mut pet = resting_pet();
+        pet.behavior = Behavior::Lounge(Lounge::Sleep);
+        pet.behavior_left = 10.0;
+        stroke(&mut pet, &config);
+        assert_eq!(pet.behavior, Behavior::Outro(Outro::Lounge(Lounge::Sleep)));
+        assert_eq!(pet.behavior_left, config.sleep_outro_seconds);
+
+        // 일어나는 동안 계속 쓰다듬어도 일어나는 동작을 끝까지 한다.
+        pet.behavior_left = 0.5;
+        stroke(&mut pet, &config);
+        assert_eq!((pet.behavior, pet.behavior_left), (Behavior::Outro(Outro::Lounge(Lounge::Sleep)), 0.5));
+
+        // 다 일어난 뒤 쓰다듬으면 그때부터 쓰다듬어진다.
+        pet.behavior = Behavior::Idle;
+        stroke(&mut pet, &config);
+        assert_eq!(pet.behavior, Behavior::Petted);
+    }
+
+    #[test]
+    fn petted_pet_opens_its_eyes_before_moving_on() {
+        let config = SimConfig { walk_chance: 1.0, ..SimConfig::default() };
+        let mut rng = StdRng::seed_from_u64(5);
+        let mut pet = resting_pet();
+        stroke(&mut pet, &config);
+        pet.behavior_left = 0.5;
+        run(&mut pet, &config, 0.5, &mut rng);
+        assert_eq!(pet.behavior, Behavior::Outro(Outro::Petted));
+
+        // 눈을 뜨는 동안 커서가 돌아오면 다시 쓰다듬어진다.
+        stroke(&mut pet, &config);
+        assert_eq!(pet.behavior, Behavior::Petted);
+        pet.behavior_left = 0.5;
+        run(&mut pet, &config, 0.5, &mut rng);
+        assert_eq!(pet.behavior, Behavior::Outro(Outro::Petted));
+        run(&mut pet, &config, config.petted_outro_seconds, &mut rng);
+        assert_eq!(pet.behavior, Behavior::Idle);
+    }
+
+    #[test]
+    fn behaviors_without_an_outro_end_straight_away() {
+        let config = SimConfig { walk_chance: 1.0, ..SimConfig::default() };
+        let mut rng = StdRng::seed_from_u64(5);
+        for behavior in [Behavior::Idle, Behavior::Fidget(Fidget::Look)]
+        {
+            let mut pet = resting_pet();
+            pet.behavior = behavior;
+            pet.behavior_left = STEP;
+            run(&mut pet, &config, STEP, &mut rng);
+            assert_eq!(pet.behavior, Behavior::Walk);
+        }
     }
 
     #[test]
@@ -126,8 +286,6 @@ mod tests {
     #[test]
     fn fidget_is_not_cut_short() {
         // 잔동작이 끝난 뒤에는 반드시 걷게 해서, 행동이 바뀌는 순간을 확인한다.
-        // 틱 간격은 이진수로 정확히 나누어떨어지는 값을 써서 누적 오차가 없게 한다.
-        const STEP: f64 = 0.25;
         let config = staying_config(1.0);
         let mut rng = StdRng::seed_from_u64(5);
         let mut pet = resting_pet();

@@ -3,7 +3,8 @@
 // 자세. 스프라이트 설정(public/sprites/sprite.json)의 poses 키와 이름이 같다.
 // petted는 커서가 몸 위에 머물러 쓰다듬어지고 있는 자세이다.
 // look, sniff, groom은 쉬는 동안 하는 잔동작(둘러보기, 킁킁거리기, 귀 닦기)이다.
-export type PetPose = "idle" | "walk" | "fall" | "held" | "petted" | "look" | "sniff" | "groom";
+// doze, sleep, roll은 앉거나 누워 오래 쉬는 자세(졸기, 엎드려 자기, 뒹굴기)이다.
+export type PetPose = "idle" | "walk" | "fall" | "held" | "petted" | "look" | "sniff" | "groom" | "doze" | "sleep" | "roll";
 
 // 무늬. 대체 그래픽이 흰 부분을 그릴 때 쓴다.
 export type CoatPattern = "solid" | "dutch" | "broken";
@@ -24,6 +25,8 @@ export interface PetView {
     // 진행 방향: -1 왼쪽, 1 오른쪽
     facing: number;
     pose: PetPose;
+    // 자세를 끝내는 마무리 동작(눈 뜨기, 일어나기) 중이다. 애니메이션의 outro 칸을 한 번 재생한다.
+    outro: boolean;
 }
 
 export interface SurfaceView {

@@ -181,6 +181,7 @@ impl Colony {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pet::model::pet::{Lounge, Outro};
     use crate::utils::geometry::Rect;
     use crate::world::model::config::WorldConfig;
     use crate::world::service::surface_service;
@@ -344,6 +345,26 @@ mod tests {
         colony.pets[0].x = parked.0;
         hover(&mut colony, Some(parked), 1.0);
         assert_ne!(pet(&colony, id).behavior, Behavior::Petted);
+    }
+
+    #[test]
+    fn resting_the_cursor_on_a_lounging_pet_wakes_it_and_then_pets_it() {
+        let (mut colony, id, point) = landed_pet();
+        colony.pets[0].behavior = Behavior::Lounge(Lounge::Doze);
+        colony.pets[0].behavior_left = 30.0;
+        hover(&mut colony, Some(point), 0.4);
+        assert_eq!(pet(&colony, id).behavior, Behavior::Outro(Outro::Lounge(Lounge::Doze)));
+
+        // 커서를 조금씩 움직여 쓰다듬는 중으로 두고, 다 일어나면 쓰다듬어진다.
+        let outro = colony.config().doze_outro_seconds;
+        let mut wiggled = point;
+        for _ in 0..((outro + 0.2) / DT).round() as usize
+        {
+            wiggled.0 += if wiggled.0 > point.0 { -1.0 } else { 1.0 };
+            colony.set_cursor(Some(wiggled));
+            colony.tick(DT);
+        }
+        assert_eq!(pet(&colony, id).behavior, Behavior::Petted);
     }
 
     #[test]
