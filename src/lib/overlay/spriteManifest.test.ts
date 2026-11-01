@@ -48,6 +48,13 @@ const POKED_SECONDS = 3.25;
 // 앉거나 누워 쉬는 시간은 lounge_time.min 이상이다. 앉거나 눕는 intro가 이보다 충분히 짧아야 한다.
 const LOUNGE_POSES = ["doze", "sleep", "roll"] as const;
 const LOUNGE_MIN_SECONDS = 8;
+// 걷기와 달리기는 한 주기에 몸 가로폭의 *_stride_ratio배를 *_cycle_seconds 동안 나아간다.
+// 그림이 그려진 빠르기(ART_FPS)로 재생되도록, 한 주기 칸 수 x stepRatio와 칸 수 / ART_FPS를 이 값에 맞춘다.
+const ART_FPS = 8;
+const STRIDES: Partial<Record<PetPose, { ratio: number; seconds: number }>> = {
+    walk: { ratio: 0.816, seconds: 2.125 },
+    run: { ratio: 7.2, seconds: 2 },
+};
 // 마무리 동작(outro)은 *_outro_seconds 동안 유지한다.
 const OUTRO_SECONDS: Partial<Record<PetPose, number>> = {
     petted: 0.5,
@@ -177,6 +184,14 @@ describe("bundled sprites", () => {
             const animation = manifest.poses[pose];
             const seconds = (animation.intro.length + animation.frames.length) / (animation.fps ?? Number.NaN);
             expect({ pose, seconds }).toEqual({ pose, seconds: length });
+        }
+    });
+
+    it("step at the pace the simulation moves, so the feet do not slide", () => {
+        for (const [pose, stride] of Object.entries(STRIDES) as [PetPose, { ratio: number; seconds: number }][]) {
+            const animation = manifest.poses[pose];
+            const ratio = animation.frames.length * (animation.stepRatio ?? Number.NaN);
+            expect({ pose, ratio: Number(ratio.toFixed(6)), seconds: animation.frames.length / ART_FPS }).toEqual({ pose, ...stride });
         }
     });
 

@@ -33,7 +33,16 @@ const POSE_STRETCH: Record<PetPose, number> = {
     sleep: 0.7,
     roll: 0.7,
     poked: 1.15,
+    run: 1,
 };
+
+// 걸음에 맞춰 몸이 위아래로 흔들리는 자세.
+const BOBBING_POSES: PetPose[] = ["walk", "run"];
+
+// 대체 그래픽이 가만히 있지 않고 계속 움직이는 자세인지 확인한다.
+export function isBobbing(pose: PetPose): boolean {
+    return BOBBING_POSES.includes(pose);
+}
 
 const SURFACE_STROKE: Record<SurfaceKind, string> = {
     window: "rgba(255, 72, 72, 0.9)",
@@ -55,7 +64,7 @@ export function petBody(frame: PetFrame, now: number): BodyRect {
     const stretch = POSE_STRETCH[view.pose];
     const height = view.size * stretch;
     const width = view.size / stretch;
-    const bob = view.pose === "walk"
+    const bob = isBobbing(view.pose)
         ? Math.abs(Math.sin((now / WALK_BOB_PERIOD_MS) * Math.PI)) * view.size * WALK_BOB_RATIO
         : 0;
     return {

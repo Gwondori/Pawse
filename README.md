@@ -11,6 +11,8 @@ picked up with the mouse.
 - **Platforms** — the top edge of every window, the top of the Dock, and the
   bottom of each screen. Parts of an edge hidden behind another window do not
   count. Pets walk behind the Dock to get from one side to the other.
+- **Moving** — pets mostly walk, and now and then dash off at a hop for a
+  second or so.
 - **Resting** — between walks a pet stands still, or does something on the
   spot: looks around, sniffs the air or cleans an ear. Now and then it settles
   in for a while instead: it sits down and dozes off, lies down to sleep, or

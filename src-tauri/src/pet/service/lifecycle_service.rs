@@ -16,9 +16,19 @@ pub fn body_rect(pet: &Pet, config: &SimConfig) -> Rect {
 
 /// 걷는 속도(point/s). 보폭이 몸 크기에 비례하므로 발이 바닥에서 미끄러지지 않는다.
 pub fn walk_speed(config: &SimConfig) -> f64 {
-    if config.walk_cycle_seconds > 0.0
+    stride_speed(config, config.walk_stride_ratio, config.walk_cycle_seconds)
+}
+
+/// 달리는 속도(point/s).
+pub fn run_speed(config: &SimConfig) -> f64 {
+    stride_speed(config, config.run_stride_ratio, config.run_cycle_seconds)
+}
+
+/// 한 주기에 몸 가로폭의 stride_ratio배를 cycle_seconds 동안 나아가는 속도.
+fn stride_speed(config: &SimConfig, stride_ratio: f64, cycle_seconds: f64) -> f64 {
+    if cycle_seconds > 0.0
     {
-        config.body_size * config.walk_stride_ratio / config.walk_cycle_seconds
+        config.body_size * stride_ratio / cycle_seconds
     }
     else
     {

@@ -44,7 +44,7 @@ interface ActorState {
     // 지금 자세가 시작된 무대 시각(초). 시간에 따라 넘기는 애니메이션의 기준이다.
     poseStartedAt: number;
     lastX: number;
-    // 지금 자세에서 걸어서 이동한 거리. 걷기 프레임을 고르는 데 쓴다.
+    // 지금 자세에서 걷거나 달려서 이동한 거리. 이동 거리로 넘기는(stepRatio) 프레임을 고르는 데 쓴다.
     walked: number;
     // 마무리 동작(outro)이 시작된 무대 시각(초). 마무리 중이 아니면 null이다.
     outroStartedAt: number | null;
@@ -100,7 +100,7 @@ export class SpriteStage {
                 actor.poseStartedAt = this.clock;
                 actor.walked = 0;
                 actor.outroStartedAt = null;
-            } else if (pose === "walk") {
+            } else if (this.manifest.poses[pose].stepRatio !== undefined) {
                 actor.walked += Math.abs(frame.x - actor.lastX);
             }
             if (!outro) {

@@ -17,6 +17,8 @@ pub struct OverlayBinding {
 pub enum Pose {
     Idle,
     Walk,
+    /// 깡충깡충 달리기.
+    Run,
     Fall,
     /// 마우스에 잡혀 매달려 있다.
     Held,

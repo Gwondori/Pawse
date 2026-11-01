@@ -7,6 +7,8 @@ use crate::world::model::dto::SurfaceKey;
 pub enum Behavior {
     Idle,
     Walk,
+    /// 깡충깡충 빠르게 달린다. 걷기보다 짧게 한다.
+    Run,
     /// 커서가 몸 위에 머물러 쓰다듬어지고 있다. 커서가 떠난 뒤에도 잠깐 이어진다.
     Petted,
     /// 쉬는 동안 제자리에서 하는 잔동작. 서 있는 자세로 시작해 서 있는 자세로 끝난다.

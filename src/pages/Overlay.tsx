@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 
-import { drawLayer, fitCanvas } from "../lib/overlay/fallbackRenderer";
+import { drawLayer, fitCanvas, isBobbing } from "../lib/overlay/fallbackRenderer";
 import { MotionTracker } from "../lib/overlay/motion";
 import { loadSpriteStage, type SpriteStage } from "../lib/overlay/spriteStage";
 import type { OverlaySnapshot, SurfaceView } from "../types/overlay";
@@ -48,7 +48,7 @@ function Overlay() {
             // 스프라이트 펫은 가만히 있어도 숨쉬기 같은 동작이 있어 계속 그린다. 대체 그래픽은 움직일 때만 그린다.
             const keepDrawing = stage
                 ? stage.hasActors()
-                : !tracker.isSettled(time) || frames.some((frame) => frame.view.pose === "walk");
+                : !tracker.isSettled(time) || frames.some((frame) => isBobbing(frame.view.pose));
             if (keepDrawing) {
                 scheduleFrame();
             } else {

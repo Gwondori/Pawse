@@ -18,6 +18,7 @@ const MANIFEST = parseManifest({
         fall: { sheet: "jump", frames: [1], anchorY: 100 },
         held: { sheet: "stand", frames: [3] },
         sleep: { sheet: "stand", frames: [1], outro: [2, 3], fps: 10 },
+        run: { sheet: "stand", frames: [0, 1], stepRatio: 0.5 },
     },
 });
 const IMAGES = new Map<string, CanvasImageSource>([
@@ -123,5 +124,14 @@ describe("SpriteStage", () => {
         stage.draw([pet("idle", 106)], 1, 0.1);
         stage.draw([pet("walk", 106)], 1, 0.1);
         expect(lastCellX(draws)).toBe(240);
+    });
+
+    it("counts distance for every pose that steps by distance, such as running", () => {
+        const { stage, draws } = fakeStage();
+        stage.draw([pet("run", 100)], 1, 0);
+        expect(lastCellX(draws)).toBe(0);
+        // 몸 가로폭 50의 0.5배인 25만큼 달릴 때마다 다음 칸으로 넘어간다.
+        stage.draw([pet("run", 126)], 1, 0.1);
+        expect(lastCellX(draws)).toBe(120);
     });
 });

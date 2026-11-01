@@ -42,9 +42,14 @@ fn step_grounded(pet: &mut Pet, key: SurfaceKey, surfaces: &[Surface], config: &
     pet.y = surface.y;
 
     behavior_service::advance(pet, config, dt, rng);
-    if pet.behavior == Behavior::Walk
+    let speed = match pet.behavior
     {
-        let speed = lifecycle_service::walk_speed(config);
+        Behavior::Walk => lifecycle_service::walk_speed(config),
+        Behavior::Run => lifecycle_service::run_speed(config),
+        _ => 0.0,
+    };
+    if speed > 0.0
+    {
         let next_x = pet.x + pet.facing.sign() * speed * dt;
         if span.contains(next_x)
         {
@@ -229,6 +234,28 @@ mod tests {
             assert!(!pet.is_airborne());
             assert!(span.contains(pet.x));
         }
+    }
+
+    #[test]
+    fn running_pet_covers_ground_much_faster_than_walking() {
+        let config = SimConfig::default();
+        let mut rng = StdRng::seed_from_u64(3);
+        let surfaces = [Surface { key: SurfaceKey::Ground(0), y: 725.0, spans: vec![Span::new(0.0, 1000.0)] }];
+        let mut moved = Vec::new();
+        for behavior in [Behavior::Walk, Behavior::Run]
+        {
+            let mut pet = pet_at(100.0, 725.0, Footing::Grounded { surface: SurfaceKey::Ground(0) });
+            pet.behavior = behavior;
+            pet.facing = Facing::Right;
+            for _ in 0..30
+            {
+                step(&mut pet, &surfaces, &[monitor()], &config, DT, &mut rng);
+            }
+            moved.push(pet.x - 100.0);
+        }
+        let expected = lifecycle_service::run_speed(&config) / lifecycle_service::walk_speed(&config);
+        assert!((moved[1] / moved[0] - expected).abs() < 1e-9);
+        assert!(expected > 5.0);
     }
 
     #[test]

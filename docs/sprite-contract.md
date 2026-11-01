@@ -31,7 +31,7 @@
 | `sheets` | 시트 이름 → `{ url, columns, rows, cellWidth, cellHeight, anchorX, anchorY }`. 이미지 크기는 칸 크기 × 칸 수와 같아야 한다 |
 | `cellWidth`, `cellHeight` | 칸 하나의 크기(px). 시트에 적지 않으면 최상위 값을 쓴다 |
 | `anchorX`, `anchorY` | 칸 안에서 발 중앙의 위치(px). 시트에 적지 않으면 최상위 값을 쓴다 |
-| `poses` | 자세 → 애니메이션. `idle`, `walk`, `fall`, `held`는 반드시 있어야 한다. `petted`(커서가 몸 위에 머물러 쓰다듬어지는 중), 잔동작 `look`(둘러보기), `sniff`(킁킁거리기), `groom`(귀 닦기), 앉거나 누워 쉬는 `doze`(앉아 졸기), `sleep`(엎드려 자기), `roll`(배를 보이고 뒹굴기), 클릭에 놀라 뛰는 `poked`는 없으면 `idle`로 그린다 |
+| `poses` | 자세 → 애니메이션. `idle`, `walk`, `fall`, `held`는 반드시 있어야 한다. `run`(깡충깡충 달리기)은 없으면 `walk`로 그린다. `petted`(커서가 몸 위에 머물러 쓰다듬어지는 중), 잔동작 `look`(둘러보기), `sniff`(킁킁거리기), `groom`(귀 닦기), 앉거나 누워 쉬는 `doze`(앉아 졸기), `sleep`(엎드려 자기), `roll`(배를 보이고 뒹굴기), 클릭에 놀라 뛰는 `poked`는 없으면 `idle`로 그린다 |
 
 애니메이션은 `{ sheet, intro, frames, outro, fps | stepRatio, anchorX, anchorY }` 이다.
 
@@ -45,6 +45,7 @@
 - `stepRatio`: 실제로 이동한 거리에 따라 넘긴다. 프레임 하나를 넘길 때까지 이동하는 거리를 몸 가로폭 대비로 적는다.
   걷기에 쓰면 이동 속도와 관계없이 발이 미끄러져 보이지 않는다. 한 걸음이 4프레임이고 한 걸음에 몸폭의 0.8배를 나아가는 그림이면 0.2이다.
   그림이 그려진 빠르기로 재생되도록 걷는 속도(`SimConfig::walk_stride_ratio`, `walk_cycle_seconds`)도 이 값에 맞춘다.
+  달리기(`run`)도 같다(`run_stride_ratio`, `run_cycle_seconds`). 뛰어오르는 칸은 칸 안에 뜬 높이 그대로 그리면 된다.
 - 프레임이 하나뿐이면 둘 다 생략한다(정지 자세).
 - `anchorX`, `anchorY`: (선택) 이 애니메이션에서 개체의 발 위치에 맞출 칸 안의 점. 적지 않으면 시트의 값이다.
   공중에 뜬 그림처럼 발이 시트의 발 기준선에서 떨어져 그려진 칸을 쓸 때, 그 칸의 가장 낮은 점을 적는다.
@@ -72,6 +73,7 @@
 |---|---|---|
 | `idle` | `idle-ear-twitch` | 0~31 (8fps, 귀를 쫑긋거리다 접었다 편다) |
 | `walk` | `locomotion-calm-walk` | 10~26 한 주기. 서 있는 자세에 가장 가까운 17번부터 시작한다 |
+| `run` | `locomotion-fast-sprint` | 1~16 한 주기. 바닥에 닿은 2번부터 시작한다. `stepRatio` 0.45(앞발이 닿은 다음 칸에 뒷발이 닿는 거리로 잼) |
 | `fall` | `locomotion-jump-cycle` | 17 (뛰어내리는 자세). 가장 낮은 점을 발 위치로 적었다 |
 | `held` | `drag-and-drop` | 7~14 (8fps, 들려서 버둥거린다) |
 | `petted` | `happy-petting-reaction` | 1~5로 눈을 감고, 6~23을 반복한다. 끝날 때 26~29로 눈을 뜬다 (8fps) |

@@ -35,6 +35,9 @@ pub struct SimConfig {
     pub walk_stride_ratio: f64,
     /// 걸음 한 주기의 길이(초). 걷기 그림의 한 주기 칸 수 / 그림의 fps로 맞춘다.
     pub walk_cycle_seconds: f64,
+    /// 달리기 한 주기 동안 나아가는 거리(몸 가로폭 대비)와 한 주기의 길이(초). 걷기와 같은 방법으로 sprite.json의 run에 맞춘다.
+    pub run_stride_ratio: f64,
+    pub run_cycle_seconds: f64,
     /// 가장자리에서 뛰어내릴 때 위로 튀어 오르는 속도.
     pub hop_speed: f64,
     /// 화면에 그리는 몸 가로폭(point).
@@ -42,8 +45,11 @@ pub struct SimConfig {
     pub body_size: f64,
     pub idle_time: SecondsRange,
     pub walk_time: SecondsRange,
-    /// 행동을 새로 고를 때 걷기를 고를 확률.
+    pub run_time: SecondsRange,
+    /// 행동을 새로 고를 때 걷기(또는 달리기)를 고를 확률.
     pub walk_chance: f64,
+    /// 걷기를 고를 때 대신 달릴 확률.
+    pub run_chance: f64,
     /// 걷기를 고를 때 방향을 바꿀 확률.
     pub turn_chance: f64,
     /// 걷지 않기로 했을 때 앉거나 누워 오래 쉴(졸기, 잠, 뒹굴기) 확률.
@@ -90,11 +96,17 @@ impl Default for SimConfig {
             // 약 31pt/s로 걷는다.
             walk_stride_ratio: 0.816,
             walk_cycle_seconds: 2.125,
+            // 토끼 질주 그림(fast-sprint) 한 주기 16칸을 그려진 빠르기(8fps)로 재생하는 값이다(stepRatio 0.45 x 16칸, 16칸 / 8fps).
+            // 약 288pt/s로 달린다.
+            run_stride_ratio: 7.2,
+            run_cycle_seconds: 2.0,
             hop_speed: 260.0,
             body_size: 80.0,
             idle_time: SecondsRange { min: 1.5, max: 5.0 },
             walk_time: SecondsRange { min: 2.0, max: 6.0 },
+            run_time: SecondsRange { min: 0.6, max: 1.6 },
             walk_chance: 0.6,
+            run_chance: 0.15,
             turn_chance: 0.5,
             lounge_chance: 0.2,
             lounge_time: SecondsRange { min: 8.0, max: 20.0 },

@@ -60,6 +60,7 @@ fn behavior_pose(behavior: Behavior) -> (Pose, bool) {
     {
         Behavior::Idle => (Pose::Idle, false),
         Behavior::Walk => (Pose::Walk, false),
+        Behavior::Run => (Pose::Run, false),
         Behavior::Petted => (Pose::Petted, false),
         Behavior::Fidget(fidget) => (fidget_pose(fidget), false),
         Behavior::Lounge(lounge) => (lounge_pose(lounge), false),

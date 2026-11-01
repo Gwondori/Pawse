@@ -9,6 +9,7 @@ export const SPRITE_MANIFEST_URL = `${SPRITE_BASE_URL}sprite.json`;
 const REQUIRED_POSES: PetPose[] = ["idle", "walk", "fall", "held"];
 // 없어도 되는 자세와, 없을 때 대신 그릴 자세.
 const OPTIONAL_POSES: Partial<Record<PetPose, PetPose>> = {
+    run: "walk",
     petted: "idle",
     look: "idle",
     sniff: "idle",

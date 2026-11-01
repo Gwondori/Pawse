@@ -1,4 +1,4 @@
-//! 발판 위 행동(대기/걷기/잔동작/앉거나 눕기/쓰다듬기) 상태 머신.
+//! 발판 위 행동(대기/걷기/달리기/잔동작/앉거나 눕기/쓰다듬기/찔림) 상태 머신.
 
 use rand::Rng;
 
@@ -9,8 +9,16 @@ use crate::pet::model::pet::{Behavior, Facing, Fidget, Lounge, Outro, Pet};
 pub fn choose_next(pet: &mut Pet, config: &SimConfig, rng: &mut impl Rng) {
     if rng.gen_bool(config.walk_chance)
     {
-        pet.behavior = Behavior::Walk;
-        pet.behavior_left = config.walk_time.sample(rng);
+        if rng.gen_bool(config.run_chance)
+        {
+            pet.behavior = Behavior::Run;
+            pet.behavior_left = config.run_time.sample(rng);
+        }
+        else
+        {
+            pet.behavior = Behavior::Walk;
+            pet.behavior_left = config.walk_time.sample(rng);
+        }
         if rng.gen_bool(config.turn_chance)
         {
             pet.facing = pet.facing.reversed();
@@ -254,6 +262,29 @@ mod tests {
         assert_eq!(pet.behavior, Behavior::Outro(Outro::Petted));
         run(&mut pet, &config, config.petted_outro_seconds, &mut rng);
         assert_eq!(pet.behavior, Behavior::Idle);
+    }
+
+    #[test]
+    fn moving_pet_sometimes_runs_for_a_short_while() {
+        let config = SimConfig { walk_chance: 1.0, run_chance: 0.5, ..SimConfig::default() };
+        let mut rng = StdRng::seed_from_u64(5);
+        let mut pet = resting_pet();
+        let (mut walks, mut runs) = (0, 0);
+        for _ in 0..100
+        {
+            choose_next(&mut pet, &config, &mut rng);
+            match pet.behavior
+            {
+                Behavior::Walk => walks += 1,
+                Behavior::Run =>
+                {
+                    runs += 1;
+                    assert!(config.run_time.min <= pet.behavior_left && pet.behavior_left <= config.run_time.max);
+                }
+                other => panic!("걷거나 달리지 않았다: {:?}", other),
+            }
+        }
+        assert!(walks > 0 && runs > 0);
     }
 
     #[test]
