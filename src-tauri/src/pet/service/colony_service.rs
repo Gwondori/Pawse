@@ -6,6 +6,8 @@ use rand::SeedableRng;
 use crate::pet::model::config::SimConfig;
 use crate::pet::model::pet::{Behavior, Footing, Pet};
 use crate::pet::service::stroke_service::StrokeTracker;
+use crate::pet::service::social_service::SocialState;
+use crate::pet::service::physics_service::MovementContext;
 use crate::pet::service::{behavior_service, lifecycle_service, physics_service};
 use crate::world::model::dto::{MonitorArea, Surface};
 
@@ -22,13 +24,14 @@ pub struct Colony {
     /// 커서가 마지막으로 움직인 뒤 지난 시간(초).
     cursor_still: f64,
     strokes: StrokeTracker,
+    social: SocialState,
     next_id: u64,
     rng: StdRng,
 }
 
 impl Colony {
     pub fn new(config: SimConfig, monitors: Vec<MonitorArea>, seed: u64) -> Self {
-        Self { config, monitors, surfaces: Vec::new(), pets: Vec::new(), cursor: None, cursor_still: 0.0, strokes: StrokeTracker::default(), next_id: 1, rng: StdRng::seed_from_u64(seed) }
+        Self { config, monitors, surfaces: Vec::new(), pets: Vec::new(), cursor: None, cursor_still: 0.0, strokes: StrokeTracker::default(), social: SocialState::default(), next_id: 1, rng: StdRng::seed_from_u64(seed) }
     }
 
     pub fn config(&self) -> &SimConfig {
@@ -91,10 +94,15 @@ impl Colony {
     pub fn tick(&mut self, dt: f64) {
         self.update_petting(dt);
         self.update_curiosity(dt);
-        let Colony { config, monitors, surfaces, pets, rng, .. } = self;
-        for pet in pets.iter_mut()
+        let Colony { config, monitors, surfaces, pets, rng, social, .. } = self;
+        social.prepare(pets, surfaces, config, dt, rng);
+        let reservations = social.reservations(config);
+        let mut peers = pets.clone();
+        for (index, pet) in pets.iter_mut().enumerate()
         {
-            physics_service::step(pet, surfaces, monitors, config, dt, rng);
+            let context = MovementContext { peers: &peers, reservations: &reservations, managed: social.manages(pet.id), target_x: social.target_x(pet.id, &peers, config) };
+            physics_service::step_in_colony(pet, surfaces, monitors, config, dt, rng, &context);
+            peers[index] = pet.clone();
         }
     }
 
@@ -110,6 +118,7 @@ impl Colony {
         let Some(id) = self.strokes.update(target, dt, &self.config) else {
             return;
         };
+        self.social.interrupt(id, &mut self.pets, &self.config, &mut self.rng);
         if let Some(pet) = self.pets.iter_mut().find(|pet| pet.id == id)
         {
             behavior_service::stroke(pet, &self.config);
@@ -119,7 +128,7 @@ impl Colony {
     /// 커서가 발판 위의 펫 가까이(sniff_distance, 몸 위 포함) 오면 펫이 커서 쪽을 보고 킁킁거린다.
     fn update_curiosity(&mut self, dt: f64) {
         let cursor = self.attentive_cursor();
-        let Colony { config, pets, .. } = self;
+        let Colony { config, pets, social, rng, .. } = self;
         for pet in pets.iter_mut()
         {
             pet.curiosity_cooldown = (pet.curiosity_cooldown - dt).max(0.0);
@@ -127,10 +136,14 @@ impl Colony {
         let Some((x, y)) = cursor else {
             return;
         };
-        for pet in pets.iter_mut().filter(|pet| pet.is_grounded() && pet.curiosity_cooldown <= 0.0)
-        {
+        let targets: Vec<_> = pets.iter().filter(|pet| pet.is_grounded() && pet.curiosity_cooldown <= 0.0 && matches!(pet.behavior, Behavior::Idle | Behavior::Walk)).filter_map(|pet| {
             let center_y = pet.y - config.body_size / 2.0;
-            if (x - pet.x).hypot(y - center_y) <= config.sniff_distance
+            ((x - pet.x).hypot(y - center_y) <= config.sniff_distance).then_some(pet.id)
+        }).collect();
+        for id in targets
+        {
+            social.interrupt(id, pets, config, rng);
+            if let Some(pet) = pets.iter_mut().find(|pet| pet.id == id)
             {
                 behavior_service::sniff_at(pet, x, config);
             }
@@ -157,6 +170,7 @@ impl Colony {
         let Some(index) = self.pets.iter().position(|pet| pet.id == id) else {
             return false;
         };
+        self.social.interrupt(id, &mut self.pets, &self.config, &mut self.rng);
         let mut pet = self.pets.remove(index);
         pet.footing = Footing::Held { dx: pet.x - x, dy: pet.y - y };
         pet.behavior = Behavior::Idle;
@@ -166,6 +180,11 @@ impl Colony {
 
     /// 발판 위의 펫을 찌른다(클릭). 펫이 없거나 공중에 있으면 false를 반환한다.
     pub fn poke(&mut self, id: u64) -> bool {
+        if !self.pets.iter().any(|pet| pet.id == id && pet.is_grounded())
+        {
+            return false;
+        }
+        self.social.interrupt(id, &mut self.pets, &self.config, &mut self.rng);
         let Some(pet) = self.pets.iter_mut().find(|pet| pet.id == id && pet.is_grounded()) else {
             return false;
         };
@@ -496,6 +515,403 @@ mod tests {
                 colony.update_petting(DT);
             }
             assert_eq!(pet(&colony, id).behavior == Behavior::Petted, grounded);
+        }
+    }
+
+    /// 무작위 단독 행동을 끄고 이웃 반응만 검증하는 무리다.
+    fn social_colony(positions: &[f64]) -> Colony {
+        let mut colony = colony(positions.len());
+        colony.config.walk_chance = 0.0;
+        colony.config.lounge_chance = 0.0;
+        colony.config.fidget_chance = 0.0;
+        colony.config.jump_chance = 0.0;
+        colony.config.jump_ahead_chance = 0.0;
+        colony.config.social.play_chance = 0.0;
+        colony.config.social.nap_chance = 0.0;
+        colony.config.social.hop_chance = 0.0;
+        colony.populate_if_empty();
+        for (pet, x) in colony.pets.iter_mut().zip(positions)
+        {
+            pet.x = *x;
+            pet.y = 725.0;
+            pet.footing = Footing::Grounded { surface: crate::world::model::dto::SurfaceKey::Ground(0) };
+            pet.behavior = Behavior::Idle;
+            pet.behavior_left = 60.0;
+            pet.facing = Facing::Right;
+        }
+        colony
+    }
+
+    fn assert_separated(colony: &Colony) {
+        for (index, a) in colony.pets.iter().enumerate()
+        {
+            for b in &colony.pets[index + 1..]
+            {
+                if a.is_grounded() && b.is_grounded() && a.y == b.y
+                {
+                    let gap = crate::pet::service::spacing_service::separation(a, b, &colony.config);
+                    assert!((a.x - b.x).abs() >= gap - 1e-7, "몸이 겹쳤다: {:?}, {:?}, 간격 {}", a, b, gap);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn neighbors_greet_face_to_face_once_for_the_whole_sniff_animation() {
+        let mut colony = social_colony(&[300.0, 400.0]);
+        colony.tick(DT);
+        assert_eq!(colony.pets[0].behavior, Behavior::Fidget(Fidget::Sniff));
+        assert_eq!(colony.pets[1].behavior, Behavior::Fidget(Fidget::Sniff));
+        assert_eq!((colony.pets[0].facing, colony.pets[1].facing), (Facing::Right, Facing::Left));
+        for _ in 0..230
+        {
+            colony.tick(DT);
+            assert_eq!(colony.pets[0].behavior, Behavior::Fidget(Fidget::Sniff));
+        }
+        for _ in 0..120
+        {
+            colony.tick(DT);
+        }
+        assert_eq!((colony.pets[0].x, colony.pets[1].x), (300.0, 400.0));
+        assert!(colony.pets.iter().all(|pet| pet.behavior == Behavior::Idle));
+    }
+
+    #[test]
+    fn neighbors_on_separate_platforms_or_visible_spans_do_not_interact() {
+        use crate::utils::geometry::Span;
+        use crate::world::model::dto::SurfaceKey;
+
+        for same_surface in [true, false]
+        {
+            let mut colony = social_colony(&[300.0, 400.0]);
+            let first = SurfaceKey::Window(1);
+            let second = if same_surface { first } else { SurfaceKey::Window(2) };
+            colony.pets[0].footing = Footing::Grounded { surface: first };
+            colony.pets[1].footing = Footing::Grounded { surface: second };
+            colony.surfaces = if same_surface
+            {
+                vec![Surface { key: first, y: 725.0, spans: vec![Span::new(0.0, 340.0), Span::new(360.0, 1000.0)] }]
+            }
+            else
+            {
+                vec![Surface { key: first, y: 725.0, spans: vec![Span::new(0.0, 340.0)] }, Surface { key: second, y: 725.0, spans: vec![Span::new(360.0, 1000.0)] }]
+            };
+            colony.config.social.play_chance = 1.0;
+            colony.tick(DT);
+            assert!(colony.pets.iter().all(|pet| pet.behavior == Behavior::Idle));
+        }
+    }
+
+    #[test]
+    fn following_walks_up_to_the_partner_without_overshooting_the_gap() {
+        let mut colony = social_colony(&[300.0, 600.0]);
+        colony.config.social.play_chance = 1.0;
+        colony.config.social.chase_chance = 0.0;
+        colony.config.social.play_time = crate::pet::model::config::SecondsRange { min: 12.0, max: 12.0 };
+        colony.tick(DT);
+        assert_eq!(colony.pets[0].behavior, Behavior::Walk);
+        for _ in 0..600
+        {
+            colony.tick(DT);
+            assert_separated(&colony);
+        }
+        let gap = colony.config.body_size * colony.config.social.follow_gap_ratio;
+        assert!((colony.pets[0].x - (600.0 - gap)).abs() < 1e-7);
+        assert_eq!(colony.pets[1].x, 600.0);
+        assert!(colony.pets.iter().all(|pet| pet.behavior == Behavior::Idle));
+    }
+
+    #[test]
+    fn chase_swaps_roles_and_turns_back_before_the_platform_edge() {
+        let mut colony = social_colony(&[700.0, 900.0]);
+        colony.config.social.play_chance = 1.0;
+        colony.config.social.chase_chance = 1.0;
+        colony.config.social.play_time = crate::pet::model::config::SecondsRange { min: 8.0, max: 8.0 };
+        let mut directions = Vec::new();
+        for _ in 0..450
+        {
+            colony.tick(DT);
+            assert_separated(&colony);
+            assert!(colony.pets.iter().all(|pet| pet.is_grounded() && (40.0..=960.0).contains(&pet.x)));
+            if colony.pets[0].behavior == Behavior::Run
+            {
+                assert_eq!(colony.pets[1].behavior, Behavior::Run);
+                assert_eq!(colony.pets[0].facing, colony.pets[1].facing);
+                directions.push(colony.pets[0].facing);
+            }
+        }
+        assert!(directions.contains(&Facing::Right));
+        assert!(directions.contains(&Facing::Left));
+    }
+
+    #[test]
+    fn neighbor_approaches_and_joins_both_sleep_and_doze_without_restarting_the_partner() {
+        for lounge in [Lounge::Sleep, Lounge::Doze]
+        {
+            let mut colony = social_colony(&[300.0, 600.0]);
+            colony.config.social.nap_chance = 1.0;
+            colony.pets[1].behavior = Behavior::Lounge(lounge);
+            colony.pets[1].behavior_left = 30.0;
+            colony.tick(DT);
+            assert_eq!(colony.pets[0].behavior, Behavior::Walk);
+            for _ in 0..480
+            {
+                colony.tick(DT);
+                assert_separated(&colony);
+            }
+            assert_eq!(colony.pets[0].behavior, Behavior::Lounge(lounge));
+            assert_eq!(colony.pets[1].behavior, Behavior::Lounge(lounge));
+            assert!(colony.pets[1].behavior_left < 23.0);
+            assert!((colony.pets[0].x - 468.0).abs() < 1e-7);
+        }
+    }
+
+    #[test]
+    fn waking_the_nap_partner_cancels_the_approach() {
+        let mut colony = social_colony(&[300.0, 600.0]);
+        colony.config.social.nap_chance = 1.0;
+        colony.pets[1].behavior = Behavior::Lounge(Lounge::Sleep);
+        colony.pets[1].behavior_left = 30.0;
+        colony.tick(DT);
+        assert_eq!(colony.pets[0].behavior, Behavior::Walk);
+        assert!(colony.poke(2));
+        assert_eq!(colony.pets[0].behavior, Behavior::Idle);
+        assert_eq!(colony.pets[1].behavior, Behavior::Outro(Outro::Lounge(Lounge::Sleep)));
+        let x = colony.pets[0].x;
+        colony.tick(DT);
+        assert_eq!(colony.pets[0].x, x);
+    }
+
+    #[test]
+    fn sprinting_pets_stop_and_turn_without_crossing_even_at_the_maximum_step() {
+        for both_running in [false, true]
+        {
+            let mut colony = social_colony(&[300.0, 500.0]);
+            colony.pets[0].behavior = Behavior::Run;
+            if both_running
+            {
+                colony.pets[1].behavior = Behavior::Run;
+                colony.pets[1].facing = Facing::Left;
+            }
+            for _ in 0..20
+            {
+                colony.tick(0.1);
+                assert_separated(&colony);
+                assert!(colony.pets[0].x < colony.pets[1].x);
+            }
+        }
+    }
+
+    #[test]
+    fn lying_down_is_deferred_when_the_wider_body_would_overlap_a_neighbor() {
+        let mut colony = social_colony(&[300.0, 405.0]);
+        colony.config.lounge_chance = 1.0;
+        colony.pets[0].behavior_left = 0.0;
+        colony.tick(DT);
+        assert_eq!(colony.pets[0].behavior, Behavior::Idle);
+        assert_separated(&colony);
+    }
+
+    #[test]
+    fn hop_clears_the_other_rabbit_and_reserves_the_landing_for_an_approaching_third() {
+        let mut colony = social_colony(&[300.0, 490.0, 900.0]);
+        colony.config.social.hop_chance = 1.0;
+        colony.pets[0].behavior = Behavior::Walk;
+        colony.pets[2].behavior = Behavior::Run;
+        colony.pets[2].facing = Facing::Left;
+        colony.tick(0.01);
+        assert!(matches!(colony.pets[0].behavior, Behavior::Crouch(_)));
+        let mut airborne = false;
+        let mut landed = false;
+        for _ in 0..300
+        {
+            colony.tick(0.01);
+            let a = &colony.pets[0];
+            let b = &colony.pets[1];
+            airborne |= a.is_airborne();
+            landed |= airborne && a.behavior == Behavior::Land;
+            if (a.x - b.x).abs() < crate::pet::service::spacing_service::separation(a, b, &colony.config)
+            {
+                assert!(a.y <= b.y - colony.config.body_size * colony.config.head_area.top, "뛰어넘는 높이가 부족하다: {:?}", a);
+            }
+            assert_separated(&colony);
+        }
+        assert!(airborne && landed);
+        assert!(colony.pets[0].x > colony.pets[1].x);
+        assert!(colony.pets[2].x >= 770.0 - 1e-7);
+    }
+
+    #[test]
+    fn hop_is_rejected_when_the_landing_corridor_is_occupied_or_too_short() {
+        for positions in [&[300.0, 490.0, 650.0][..], &[750.0, 940.0][..]]
+        {
+            let mut colony = social_colony(positions);
+            colony.config.social.hop_chance = 1.0;
+            colony.pets[0].behavior = Behavior::Walk;
+            colony.tick(DT);
+            assert!(!matches!(colony.pets[0].behavior, Behavior::Crouch(_)));
+        }
+    }
+
+    #[test]
+    fn hop_also_completes_at_the_maximum_tick_and_from_either_side() {
+        for dt in [DT, 0.1]
+        {
+            for from_left in [true, false]
+            {
+                let positions = if from_left { [300.0, 476.0] } else { [700.0, 524.0] };
+                let mut colony = social_colony(&positions);
+                colony.config.social.hop_chance = 1.0;
+                colony.pets[0].behavior = Behavior::Walk;
+                colony.pets[0].facing = if from_left { Facing::Right } else { Facing::Left };
+                colony.tick(dt);
+                assert!(matches!(colony.pets[0].behavior, Behavior::Crouch(_)));
+                for _ in 0..(3.0 / dt).ceil() as usize
+                {
+                    colony.tick(dt);
+                    assert_separated(&colony);
+                }
+                assert!(colony.pets[0].is_grounded());
+                assert_eq!(colony.pets[0].x > colony.pets[1].x, from_left, "뛰어넘지 못했다: {:?}", colony.pets[0]);
+            }
+        }
+    }
+
+    #[test]
+    fn nap_approach_is_not_started_when_the_resting_body_has_no_room() {
+        let mut colony = social_colony(&[300.0, 600.0, 450.0]);
+        colony.config.social.nap_chance = 1.0;
+        colony.pets[1].behavior = Behavior::Lounge(Lounge::Sleep);
+        colony.pets[1].behavior_left = 30.0;
+        // 세 번째 개체도 쉬는 중이라 두 번째 낮잠 동행자가 되지 않는다.
+        colony.pets[2].behavior = Behavior::Fidget(Fidget::Groom);
+        colony.tick(DT);
+        assert_eq!(colony.pets[0].behavior, Behavior::Idle);
+    }
+
+    #[test]
+    fn splitting_or_removing_the_platform_releases_both_greeting_participants() {
+        use crate::utils::geometry::Span;
+        for removed in [false, true]
+        {
+            let mut colony = social_colony(&[300.0, 400.0]);
+            colony.tick(DT);
+            assert!(colony.social.manages(1));
+            if removed
+            {
+                colony.surfaces.clear();
+            }
+            else
+            {
+                colony.surfaces[0].spans = vec![Span::new(0.0, 340.0), Span::new(360.0, 1000.0)];
+            }
+            colony.tick(DT);
+            assert!(!colony.social.manages(1));
+            assert!(!colony.social.manages(2));
+            assert!(colony.pets.iter().all(|pet| pet.behavior == Behavior::Idle));
+            assert_eq!(colony.pets[0].is_airborne(), removed);
+        }
+    }
+
+    #[test]
+    fn approaching_the_cursor_interrupts_following() {
+        let mut colony = social_colony(&[300.0, 600.0]);
+        colony.config.social.play_chance = 1.0;
+        colony.config.social.chase_chance = 0.0;
+        colony.tick(DT);
+        assert!(colony.social.manages(1));
+        colony.set_cursor(Some((colony.pets[0].x, 685.0)));
+        colony.tick(DT);
+        assert_eq!(colony.pets[0].behavior, Behavior::Fidget(Fidget::Sniff));
+        assert!(!colony.social.manages(1));
+        assert!(!colony.social.manages(2));
+    }
+
+    #[test]
+    fn dropped_rabbit_keeps_its_whole_body_out_of_a_reserved_hop_landing() {
+        let mut colony = social_colony(&[300.0, 490.0, 900.0]);
+        colony.config.social.hop_chance = 1.0;
+        colony.pets[0].behavior = Behavior::Walk;
+        colony.tick(DT);
+        assert!(matches!(colony.pets[0].behavior, Behavior::Crouch(_)));
+        colony.pets[2].x = 740.0;
+        colony.pets[2].y = 650.0;
+        colony.pets[2].footing = Footing::Airborne { vx: 0.0, vy: 0.0 };
+        let mut reserved_landing_seen = false;
+        for _ in 0..150
+        {
+            colony.tick(DT);
+            assert_separated(&colony);
+            if colony.social.manages(1) && colony.pets[2].is_grounded()
+            {
+                reserved_landing_seen = true;
+                assert!(colony.pets[2].x >= 778.0 - 1e-7);
+            }
+        }
+        assert!(reserved_landing_seen);
+        assert!(colony.pets[0].x > colony.pets[1].x);
+    }
+
+    #[test]
+    fn grabbing_one_of_three_neighbors_releases_the_partner_even_when_draw_order_changes() {
+        let mut colony = social_colony(&[300.0, 400.0, 500.0]);
+        colony.tick(DT);
+        assert!(colony.social.manages(1));
+        assert!(colony.social.manages(2));
+        assert!(!colony.social.manages(3));
+        assert!(colony.grab(1, 300.0, 700.0));
+        assert_eq!(colony.pets.last().unwrap().id, 1);
+        assert_eq!(pet(&colony, 2).behavior, Behavior::Idle);
+        assert!(!colony.social.manages(2));
+        colony.tick(DT);
+        assert!(pet(&colony, 1).is_held());
+        assert!(!colony.social.manages(3));
+    }
+
+    #[test]
+    fn stroking_during_play_takes_priority_and_releases_the_other_rabbit() {
+        let mut colony = social_colony(&[300.0, 500.0]);
+        colony.config.social.play_chance = 1.0;
+        colony.config.social.chase_chance = 1.0;
+        colony.tick(DT);
+        let head = head_center(&colony, 1);
+        for offset in [-10.0, 0.0, 10.0, 0.0, -10.0, 0.0, 10.0]
+        {
+            colony.set_cursor(Some((head.0 + offset, head.1)));
+            colony.update_petting(DT);
+        }
+        assert_eq!(pet(&colony, 1).behavior, Behavior::Petted);
+        assert_eq!(pet(&colony, 2).behavior, Behavior::Idle);
+        assert!(!colony.social.manages(1));
+        assert!(!colony.social.manages(2));
+    }
+
+    #[test]
+    fn dropping_onto_a_neighbor_lands_in_free_space_on_the_same_span() {
+        let mut colony = social_colony(&[400.0, 400.0]);
+        colony.pets[0].y = 500.0;
+        colony.pets[0].footing = Footing::Airborne { vx: 0.0, vy: 0.0 };
+        for _ in 0..60
+        {
+            colony.tick(DT);
+            assert_separated(&colony);
+        }
+        assert!(colony.pets.iter().all(Pet::is_grounded));
+        assert_ne!(colony.pets[0].x, colony.pets[1].x);
+    }
+
+    #[test]
+    fn a_group_keeps_its_spacing_through_repeated_social_actions() {
+        let mut colony = social_colony(&[100.0, 250.0, 400.0, 550.0, 700.0, 850.0]);
+        colony.config.social.play_chance = 1.0;
+        colony.config.social.nap_chance = 1.0;
+        colony.config.social.hop_chance = 1.0;
+        colony.config.walk_chance = 0.5;
+        colony.config.lounge_chance = 0.5;
+        for _ in 0..7200
+        {
+            colony.tick(DT);
+            assert_separated(&colony);
         }
     }
 }

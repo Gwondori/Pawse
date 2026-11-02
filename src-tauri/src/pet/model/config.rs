@@ -34,9 +34,58 @@ pub struct HeadArea {
     pub bottom: f64,
 }
 
+/// 펫끼리의 거리 설정은 몸 가로폭 대비 비율이다. 빈도 판정은 프레임 수 대신 초 단위로 한다.
+#[derive(Debug, Clone)]
+pub struct SocialConfig {
+    pub notice_ratio: f64,
+    pub greeting_ratio: f64,
+    pub gap_ratio: f64,
+    pub lounge_width_ratio: f64,
+    pub nap_gap_ratio: f64,
+    pub follow_gap_ratio: f64,
+    pub release_ratio: f64,
+    pub cooldown: f64,
+    pub attempt_interval: f64,
+    pub play_chance: f64,
+    pub chase_chance: f64,
+    pub nap_chance: f64,
+    pub play_time: SecondsRange,
+    pub tag_seconds: f64,
+    pub hop_chance: f64,
+    pub hop_min_ratio: f64,
+    pub hop_trigger_ratio: f64,
+    pub hop_height_ratio: f64,
+}
+
+impl Default for SocialConfig {
+    fn default() -> Self {
+        Self {
+            notice_ratio: 4.0,
+            greeting_ratio: 1.3,
+            gap_ratio: 0.1,
+            lounge_width_ratio: 1.5,
+            nap_gap_ratio: 1.65,
+            follow_gap_ratio: 1.5,
+            release_ratio: 6.0,
+            cooldown: 20.0,
+            attempt_interval: 2.0,
+            play_chance: 0.3,
+            chase_chance: 0.5,
+            nap_chance: 0.6,
+            play_time: SecondsRange { min: 4.0, max: 8.0 },
+            tag_seconds: 2.0,
+            hop_chance: 0.25,
+            hop_min_ratio: 2.2,
+            hop_trigger_ratio: 2.5,
+            hop_height_ratio: 2.5,
+        }
+    }
+}
+
 /// 시뮬레이션 수치 모음. 거리 단위는 point, 시간 단위는 초이다.
 #[derive(Debug, Clone)]
 pub struct SimConfig {
+    pub social: SocialConfig,
     pub gravity: f64,
     pub max_fall_speed: f64,
     /// 걸음 한 주기 동안 나아가는 거리(몸 가로폭 대비 비율). 걷는 속도는 몸 가로폭 x 이 값 / walk_cycle_seconds 이다.
@@ -120,6 +169,7 @@ pub struct SimConfig {
 impl Default for SimConfig {
     fn default() -> Self {
         Self {
+            social: SocialConfig::default(),
             gravity: 1800.0,
             max_fall_speed: 1400.0,
             // 토끼 걷기 그림(calm-walk) 한 주기 17칸을 그려진 빠르기(8fps)로 재생하는 값이다(stepRatio 0.048 x 17칸, 17칸 / 8fps).

@@ -1,5 +1,7 @@
 # pawse
 
+현재 버전은 **0.2.0**입니다. [릴리스 노트](docs/release-notes/v0.2.0.md)에 펫끼리 상호작용과 다운로드 안내가 있습니다.
+
 ![A puppy walking along the top edge of a window](docs/Running.png)
 
 A desktop pet for macOS. Small animals live on your screen: they walk along the
@@ -22,6 +24,11 @@ picked up with the mouse.
   to the end.
 - **Moving windows** — a pet keeps its place on the screen and only follows the
   window's height. If the window slides out from under it, it falls.
+- **토끼끼리 상호작용** — 같은 발판의 이어진 구간에서 가까워지면 서로 마주 보고
+  킁킁거리거나, 걸어서 따라가고 달리며 술래를 바꿉니다. 자거나 조는 토끼 옆에
+  빈자리가 있으면 다가가 함께 쉽니다. 이동 중에는 몸이 겹치기 전에 돌아서며,
+  경로와 착지 공간이 확보되면 상대를 뛰어넘기도 합니다. 잡기·클릭·쓰다듬기 등
+  마우스 반응이 우선입니다. 거리와 빈도는 `SimConfig::social`에서 조절합니다.
 - **Mouse** — stroke a pet's head by moving the cursor back and forth over
   it: the pet stops, closes its eyes happily, and opens them again shortly
   after you stop. A pet that is dozing or lying down gets up first. Resting

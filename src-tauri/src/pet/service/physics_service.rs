@@ -5,21 +5,37 @@ use rand::Rng;
 use crate::pet::model::config::SimConfig;
 use crate::pet::model::pet::{Behavior, Footing, Pet};
 use crate::pet::service::{behavior_service, lifecycle_service};
+use crate::pet::service::spacing_service::{self, Reservation};
 use crate::utils::geometry::Span;
 use crate::world::model::dto::{MonitorArea, Surface, SurfaceKey};
 
-/// 펫 한 마리를 dt초만큼 진행한다.
+#[derive(Default)]
+pub struct MovementContext<'a> {
+    pub peers: &'a [Pet],
+    pub reservations: &'a [Reservation],
+    /// 공동 행동 중에는 무작위 다음 행동과 다른 발판으로의 점프를 고르지 않는다.
+    pub managed: bool,
+    pub target_x: Option<f64>,
+}
+
+/// 단독 개체 물리 테스트도 실제 무리와 같은 경로를 사용한다.
+#[cfg(test)]
 pub fn step(pet: &mut Pet, surfaces: &[Surface], monitors: &[MonitorArea], config: &SimConfig, dt: f64, rng: &mut impl Rng) {
+    step_in_colony(pet, surfaces, monitors, config, dt, rng, &MovementContext::default());
+}
+
+/// 펫 한 마리를 dt초만큼 진행한다. 앞서 움직인 이웃의 위치도 함께 반영한다.
+pub fn step_in_colony(pet: &mut Pet, surfaces: &[Surface], monitors: &[MonitorArea], config: &SimConfig, dt: f64, rng: &mut impl Rng, context: &MovementContext<'_>) {
     match pet.footing
     {
-        Footing::Grounded { surface } => step_grounded(pet, surface, surfaces, config, dt, rng),
-        Footing::Airborne { vx, vy } => step_airborne(pet, vx, vy, surfaces, monitors, config, dt, rng),
+        Footing::Grounded { surface } => step_grounded(pet, surface, surfaces, config, dt, rng, context),
+        Footing::Airborne { vx, vy } => step_airborne(pet, vx, vy, surfaces, monitors, config, dt, rng, context),
         // 잡혀 있는 동안의 위치는 무리가 커서를 따라 정한다.
         Footing::Held { .. } => {}
     }
 }
 
-fn step_grounded(pet: &mut Pet, key: SurfaceKey, surfaces: &[Surface], config: &SimConfig, dt: f64, rng: &mut impl Rng) {
+fn step_grounded(pet: &mut Pet, key: SurfaceKey, surfaces: &[Surface], config: &SimConfig, dt: f64, rng: &mut impl Rng, context: &MovementContext<'_>) {
     // 발판이 사라졌으면(창 닫힘, 다른 Space) 떨어진다.
     let surface = match surfaces.iter().find(|surface| surface.key == key)
     {
@@ -55,13 +71,19 @@ fn step_grounded(pet: &mut Pet, key: SurfaceKey, surfaces: &[Surface], config: &
     }
 
     // 다음 행동을 새로 고르는 순간, 옆에 더 높은 발판이 있으면 가끔 그리로 뛰어오른다.
-    if behavior_service::advance(pet, config, dt, rng) && rng.gen_bool(config.jump_chance)
+    let previous_behavior = pet.behavior;
+    if !context.managed && behavior_service::advance(pet, config, dt, rng) && rng.gen_bool(config.jump_chance)
     {
         if let Some((target_x, target_y)) = find_jump_target(pet, surfaces, config)
         {
             behavior_service::crouch(pet, target_x, target_y, config);
             return;
         }
+    }
+    // 눕는 순간 몸이 넓어져 옆 개체를 덮게 된다면 이번에는 서서 쉰다.
+    if previous_behavior != pet.behavior && matches!(pet.behavior, Behavior::Lounge(_)) && spacing_service::empty_x(pet, surface, pet.x, context.peers, context.reservations, config) != Some(pet.x)
+    {
+        behavior_service::rest(pet, config, rng);
     }
     let speed = match pet.behavior
     {
@@ -71,11 +93,23 @@ fn step_grounded(pet: &mut Pet, key: SurfaceKey, surfaces: &[Surface], config: &
     };
     if speed > 0.0
     {
-        let next_x = pet.x + pet.facing.sign() * speed * dt;
+        let mut wanted_x = pet.x + pet.facing.sign() * speed * dt;
+        if let Some(target) = context.target_x
+        {
+            wanted_x = if wanted_x > pet.x { wanted_x.min(target).max(pet.x) } else { wanted_x.max(target).min(pet.x) };
+        }
+        let next_x = spacing_service::limit_x(pet, wanted_x, pet.y, context.peers, surfaces, context.reservations, config);
+        if next_x != wanted_x
+        {
+            pet.x = next_x;
+            pet.facing = pet.facing.reversed();
+            behavior_service::rest(pet, config, rng);
+            return;
+        }
         // 더 높은 발판 아래로 들어서려는 참이면 가끔 그 위로 뛰어오른다.
         if let Some((target_x, target_y)) = find_step_up(pet, next_x, surfaces, config)
         {
-            if rng.gen_bool(config.jump_ahead_chance)
+            if !context.managed && rng.gen_bool(config.jump_ahead_chance)
             {
                 behavior_service::crouch(pet, target_x, target_y, config);
                 return;
@@ -85,7 +119,7 @@ fn step_grounded(pet: &mut Pet, key: SurfaceKey, surfaces: &[Surface], config: &
         {
             pet.x = next_x;
         }
-        else if has_footing_below(surfaces, key, next_x, surface.y) && rng.gen_bool(config.edge_drop_chance)
+        else if !context.managed && has_footing_below(surfaces, key, next_x, surface.y) && rng.gen_bool(config.edge_drop_chance)
         {
             pet.x = next_x;
             start_fall(pet, pet.facing.sign() * speed, -config.hop_speed);
@@ -99,20 +133,25 @@ fn step_grounded(pet: &mut Pet, key: SurfaceKey, surfaces: &[Surface], config: &
 }
 
 #[allow(clippy::too_many_arguments)]
-fn step_airborne(pet: &mut Pet, vx: f64, vy: f64, surfaces: &[Surface], monitors: &[MonitorArea], config: &SimConfig, dt: f64, rng: &mut impl Rng) {
+fn step_airborne(pet: &mut Pet, vx: f64, vy: f64, surfaces: &[Surface], monitors: &[MonitorArea], config: &SimConfig, dt: f64, rng: &mut impl Rng, context: &MovementContext<'_>) {
     let next_vy = (vy + config.gravity * dt).min(config.max_fall_speed);
-    let next_x = pet.x + vx * dt;
     let next_y = pet.y + next_vy * dt;
+    let wanted_x = pet.x + vx * dt;
+    let next_x = spacing_service::limit_x(pet, wanted_x, next_y, context.peers, surfaces, context.reservations, config);
+    let vx = if next_x == wanted_x { vx } else { 0.0 };
 
     if next_vy > 0.0
     {
         if let Some(surface) = find_landing(surfaces, next_x, pet.y, next_y)
         {
-            pet.x = next_x;
-            pet.y = surface.y;
-            pet.footing = Footing::Grounded { surface: surface.key };
-            behavior_service::land(pet, config);
-            return;
+            if let Some(x) = spacing_service::empty_x(pet, surface, next_x, context.peers, context.reservations, config)
+            {
+                pet.x = x;
+                pet.y = surface.y;
+                pet.footing = Footing::Grounded { surface: surface.key };
+                behavior_service::land(pet, config);
+                return;
+            }
         }
     }
     pet.x = next_x;

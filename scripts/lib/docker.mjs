@@ -26,6 +26,8 @@ import { log } from "./log.mjs";
 const EXCLUDED_PATHS = [
     "./node_modules",
     "./.git",
+    // 릴리스 업로드용 자격 증명은 빌드에 보내지 않는다.
+    "./.gitea_token",
     "./src-tauri/target",
     "./src-tauri/gen",
     "./release",
