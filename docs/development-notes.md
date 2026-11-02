@@ -45,6 +45,9 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 - 타입 검사: `npx tsc --noEmit -p .`
 - 테스트: `npm test` (프런트엔드, vitest), `npm run test:rust` (시뮬레이션, cargo test)
 - 스프라이트 정리: `python3 scripts/sprites/clean_sheets.py` (numpy, scipy, Pillow 필요). 결과를 스스로 검증하고, 틀리면 실패로 끝난다.
+- 릴리스는 `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`의 버전과 변경 내용을 먼저 커밋·푸시한 뒤 그 커밋에서 빌드한다.
+  테스트 → 설치 파일 빌드 → SHA-256·DMG 검증 → 릴리스 노트와 함께 업로드 → 원격 파일 재다운로드 검증 순서다.
+  토큰 파일은 읽어서 업로드 프로세스의 `GITEA_TOKEN`으로만 전달하고, 내용은 출력하거나 커밋하지 않는다.
 - 앱 아이콘: `python3 scripts/icons/make_app_icon.py`(Pillow 필요)로 `sprite.json`의 `idle` 첫 칸에서 1024px 원본(`src-tauri/icons/app-icon.png`)을 만들고,
   `npm run tauri icon src-tauri/icons/app-icon.png`로 플랫폼별 아이콘을 만든다. 함께 생기는 `icons/android`, `icons/ios`는 데스크톱 전용이라 지운다.
   트레이 아이콘도 같은 그림이다(`default_window_icon`). 템플릿의 `npm run chicon`(genicns.js)은 `sharp`, `png-to-ico`가 설치돼 있지 않아 동작하지 않는다.
@@ -243,8 +246,10 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 
 ## 현재 상태
 
-- v0.2.0 릴리스 준비: 펫끼리 상호작용을 포함하고 macOS Apple Silicon DMG와 Windows x64 NSIS 설치 파일을 배포한다.
-  릴리스 노트는 `docs/release-notes/v0.2.0.md`이다. `.gitea_token`은 Git과 컨테이너 소스 전송에서 제외한다.
+- v0.2.0 배포 완료(2026-11-02): 소스 커밋 `9a1becf`를 먼저 푸시하고 그 커밋에서 macOS Apple Silicon DMG와 Windows x64 NSIS 설치 파일을 빌드했다.
+  [Gitea 릴리스](https://git.gwondori.org/Public/Pawse/releases/tag/v0.2.0)에 설치 파일 2개와 `.sha256` 2개, `docs/release-notes/v0.2.0.md`의 본문을 올렸다.
+  두 설치 파일의 SHA-256, DMG 무결성, macOS 앱 내부 버전 0.2.0, 원격 태그의 소스 커밋을 확인했고, 업로드한 파일 4개를 다시 내려받아 로컬과 해시가 같은지 확인했다.
+  `.gitea_token`은 Git과 컨테이너 소스 전송에서 제외한다. Windows 설치·실행은 실기 확인 전이다.
 - 되는 것: 서기, 걷기, 짧게 달리기, 쉬는 동안의 잔동작(둘러보기, 킁킁, 귀 닦기), 앉거나 누워 쉬기(졸기, 잠, 뒹굴기)와 일어나기,
   발판 끝에서 뛰어내리기와 돌아서기, 더 높은 발판(Dock, 옆 창)으로 뛰어오르기, 떨어지기와 착지, 들어 옮기기,
   머리를 왔다 갔다 쓰다듬기와 끝날 때 눈 뜨기, 클릭하면 놀라 뛰기, 커서를 올려 두거나 가까이 대면 킁킁거리기,
@@ -271,7 +276,7 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 ## 다음 할 일
 
 펫끼리 네 가지 상호작용은 구현했고 사용자가 현 상태로 릴리스하기로 했다(2026-11-02).
-우선 v0.2.0 설치 파일을 빌드·검증해 Gitea 릴리스에 올린다. 이후 실제 앱에서 트레이로 두세 마리를 데려와 같은 발판에 놓고 수치를 다듬는다.
+v0.2.0 설치 파일은 빌드·검증·업로드까지 마쳤다. 다음에는 실제 앱에서 트레이로 두세 마리를 데려와 같은 발판에 놓고 수치를 다듬는다.
 코 사이 간격, 따라가기·술래 교대의 자연스러움, 같이 누웠을 때 몸 사이 간격, 뛰어넘기의 높이·거리와 발생 빈도를 확인한다.
 조절할 값은 `SimConfig::social`에 있다. 구조와 테스트의 통과가 화면에서의 자연스러움까지 보장하지는 않는다.
 
