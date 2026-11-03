@@ -34,26 +34,47 @@ pub struct HeadArea {
     pub bottom: f64,
 }
 
-/// 펫끼리의 거리 설정은 몸 가로폭 대비 비율이다. 빈도 판정은 프레임 수 대신 초 단위로 한다.
+/// 펫끼리 상호작용(코 인사, 따라가기·술래잡기, 같이 낮잠, 뛰어넘기)과 몸 간격 설정.
+/// 이름이 _ratio로 끝나는 값은 몸 가로폭(body_size) 대비 비율이다. 빈도 판정은 프레임 수 대신 초 단위로 한다.
+/// 상호작용은 같은 발판의 이어진 구간에 함께 있는 두 개체 사이에서만 일어난다.
 #[derive(Debug, Clone)]
 pub struct SocialConfig {
+    /// 두 개체 중심이 이 거리보다 가까워야 상호작용을 시작한다.
     pub notice_ratio: f64,
+    /// 서 있거나 걷는 둘이 이 거리 안으로 들어오면 서로 마주 보고 킁킁거린다(코 인사). 확률 없이 매 틱 확인한다.
     pub greeting_ratio: f64,
+    /// 몸과 몸 사이에 남기는 여유. 두 개체 중심 사이의 최소 거리는 두 몸폭의 절반을 더한 값에 이 값을 더한 것이다.
     pub gap_ratio: f64,
+    /// 앉거나 누운 몸(일어나는 중 포함)의 가로폭. 앉거나 눕는 그림은 서 있는 그림보다 넓다.
     pub lounge_width_ratio: f64,
+    /// 같이 낮잠을 잘 때 두 개체 중심 사이의 거리. 누운 둘의 최소 거리보다 작으면 최소 거리를 쓴다.
     pub nap_gap_ratio: f64,
+    /// 따라가는 개체가 앞선 개체 뒤에 두는 거리. 이 거리 안에 들어오면 따라가기를 끝낸다.
     pub follow_gap_ratio: f64,
+    /// 둘이 이 거리보다 멀어지면 상호작용을 끝낸다.
+    /// 낮잠 합류는 이 거리를 걷는 데 드는 시간 안에 상대 옆에 도착하지 못하면 그만둔다.
     pub release_ratio: f64,
+    /// 상호작용이 끝나거나 마우스 입력(잡기, 클릭, 쓰다듬기, 커서 킁킁)으로 끊긴 뒤 다시 참여하기까지 기다리는 시간(초).
     pub cooldown: f64,
+    /// 놀이·낮잠 합류·뛰어넘기를 시도하는 간격(초). 아래 확률은 시도할 때마다 한 번씩 판정한다. 코 인사는 이 간격과 관계없다.
     pub attempt_interval: f64,
+    /// 둘 다 발판 위에서 서 있거나 움직이는 중일 때 놀이(따라가기 또는 술래잡기)를 시작할 확률.
     pub play_chance: f64,
+    /// 놀이를 시작할 때 따라가기 대신 술래잡기를 고를 확률.
     pub chase_chance: f64,
+    /// 상대가 졸거나 자고 있을 때 그 옆 빈자리로 걸어가 같은 자세로 쉴 확률.
     pub nap_chance: f64,
+    /// 따라가기와 술래잡기를 이어가는 시간.
     pub play_time: SecondsRange,
+    /// 술래를 바꾸는 간격(초). 쫓기는 쪽이 구간 끝에 닿을 참이면 그 전에 바꿔 반대로 달린다.
     pub tag_seconds: f64,
+    /// 뛰어넘기 조건이 맞았을 때 실제로 뛸 확률.
     pub hop_chance: f64,
+    /// 걷거나 달려서 다가가는 상대와의 거리가 hop_min_ratio에서 hop_trigger_ratio 사이일 때 뛰어넘을 수 있다.
+    /// 착지점은 상대 너머 hop_trigger_ratio 거리이다.
     pub hop_min_ratio: f64,
     pub hop_trigger_ratio: f64,
+    /// 뛰어넘을 때 발에서 위로 솟는 높이. 뛰는 동안 귀 끝이 지나갈 높이에 다른 발판이 경로를 가로지르면 뛰지 않는다.
     pub hop_height_ratio: f64,
 }
 
@@ -85,6 +106,7 @@ impl Default for SocialConfig {
 /// 시뮬레이션 수치 모음. 거리 단위는 point, 시간 단위는 초이다.
 #[derive(Debug, Clone)]
 pub struct SimConfig {
+    /// 펫끼리 상호작용과 몸 간격.
     pub social: SocialConfig,
     pub gravity: f64,
     pub max_fall_speed: f64,

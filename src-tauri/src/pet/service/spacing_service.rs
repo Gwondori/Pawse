@@ -8,11 +8,14 @@ use crate::world::model::dto::{Surface, SurfaceKey};
 /// 뛰어넘기의 출발점부터 착지점까지. 참여하지 않는 개체는 들어오지 못한다.
 #[derive(Debug, Clone, Copy)]
 pub struct Reservation {
+    /// 뛰는 개체와 넘겨지는 개체.
     pub participants: [u64; 2],
     pub surface: SurfaceKey,
+    /// 출발점부터 착지점까지에 양쪽으로 몸 절반 여유를 더한 구간.
     pub span: Span,
 }
 
+/// 간격 계산에 쓰는 몸 가로폭. 앉거나 누운 몸(일어나는 중 포함)은 lounge_width_ratio만큼 넓다.
 pub fn body_width(pet: &Pet, config: &SimConfig) -> f64 {
     if matches!(pet.behavior, Behavior::Lounge(_) | Behavior::Outro(Outro::Lounge(_)))
     {
@@ -24,10 +27,12 @@ pub fn body_width(pet: &Pet, config: &SimConfig) -> f64 {
     }
 }
 
+/// 두 개체 중심 사이의 최소 거리. 두 몸폭의 절반을 더하고 gap_ratio만큼 여유를 둔다.
 pub fn separation(a: &Pet, b: &Pet, config: &SimConfig) -> f64 {
     (body_width(a, config) + body_width(b, config)) / 2.0 + config.body_size * config.social.gap_ratio
 }
 
+/// 두 개체가 같은 발판의 같은 구간에 서 있으면 그 발판과 구간을 반환한다.
 /// 같은 발판이어도 창에 가려진 틈을 사이에 두고 있으면 이웃이 아니다.
 pub fn shared_span(a: &Pet, b: &Pet, surfaces: &[Surface]) -> Option<(SurfaceKey, Span)> {
     let (Footing::Grounded { surface: first }, Footing::Grounded { surface: second }) = (a.footing, b.footing) else {
@@ -41,6 +46,7 @@ pub fn shared_span(a: &Pet, b: &Pet, surfaces: &[Surface]) -> Option<(SurfaceKey
     span.contains(b.x).then_some((first, span))
 }
 
+/// 발 높이. 발판 위에 있으면 이번 틱에 창이 움직였을 수 있으므로 발판의 현재 높이를 쓴다.
 fn foot_y(pet: &Pet, surfaces: &[Surface]) -> f64 {
     if let Footing::Grounded { surface: key } = pet.footing
     {
@@ -52,6 +58,7 @@ fn foot_y(pet: &Pet, surfaces: &[Surface]) -> f64 {
     pet.y
 }
 
+/// pet이 next_y까지 움직이는 동안 other와 세로로 겹치는지 반환한다.
 fn overlaps_height(pet: &Pet, other: &Pet, next_y: f64, surfaces: &[Surface], config: &SimConfig) -> bool {
     let y = foot_y(pet, surfaces);
     let other_y = foot_y(other, surfaces);

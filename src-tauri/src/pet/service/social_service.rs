@@ -11,12 +11,18 @@ use crate::pet::service::spacing_service::Reservation;
 use crate::utils::geometry::Span;
 use crate::world::model::dto::{Surface, SurfaceKey};
 
+/// 공동 행동의 종류. first는 다가가거나 따라가거나 뛰어넘는 쪽, second는 상대이다. 코 인사와 술래잡기에서는 둘의 역할이 같다.
 #[derive(Debug, Clone, Copy)]
 enum InteractionKind {
+    /// 코 인사: 둘이 서로 마주 보고 킁킁거린다.
     Greeting,
+    /// first가 second 뒤를 따라 걷는다. 시작할 때 second가 걷고 있었으면(walking_leader) 계속 걷고, 아니면 서서 기다린다.
     Follow { walking_leader: bool },
+    /// 술래잡기: 술래(chaser)가 상대를 쫓고 둘 다 같은 방향으로 달린다. tag_left는 술래를 바꾸기까지 남은 시간(초)이다.
     Chase { chaser: u64, tag_left: f64 },
+    /// 같이 낮잠: first가 쉬고 있는 second 옆(second.x + offset)으로 걸어가 같은 자세(lounge)로 쉰다.
     Nap { offset: f64, lounge: Lounge },
+    /// first가 second를 뛰어넘어 target_x에 착지한다. 출발점(origin_x)부터 착지점까지는 다른 개체가 들어오지 못한다.
     Hop { target_x: f64, origin_x: f64, surface: SurfaceKey },
 }
 
@@ -25,7 +31,9 @@ struct Interaction {
     first: u64,
     second: u64,
     kind: InteractionKind,
+    /// 남은 시간(초). 다 되면 끝난다.
     left: f64,
+    /// 지난 틱에 정해 둔 두 개체의 행동. 다른 곳(마우스 입력, 부딪쳐 멈춤, 상대의 쉬는 시간 만료 등)에서 행동이 바뀌면 끝낸다.
     expected: [Behavior; 2],
 }
 
@@ -35,27 +43,35 @@ impl Interaction {
     }
 }
 
+/// 진행 중인 공동 행동과 개체별 재참여 대기 시간. 개체는 ID로 가리키므로 목록 순서가 바뀌어도 유지된다.
 #[derive(Default)]
 pub struct SocialState {
+    /// 한 개체는 한 번에 하나의 공동 행동에만 참여한다.
     interactions: Vec<Interaction>,
+    /// 개체별로 다시 참여하기까지 남은 시간(초).
     cooldowns: HashMap<u64, f64>,
+    /// 다음 놀이·낮잠 합류·뛰어넘기 시도까지 남은 시간(초).
     attempt_left: f64,
 }
 
 impl SocialState {
+    /// 공동 행동에 참여 중인지 반환한다.
     fn busy(&self, id: u64) -> bool {
         self.interactions.iter().any(|interaction| interaction.contains(id))
     }
 
+    /// 공동 행동이 행동을 정해 주는 개체인지 반환한다. 이 개체는 무작위 다음 행동과 다른 발판으로의 점프를 고르지 않는다.
+    /// 낮잠의 상대(이미 쉬고 있던 쪽)는 제 쉬는 시간대로 지내므로 제외한다.
     pub fn manages(&self, id: u64) -> bool {
         self.interactions.iter().any(|interaction| interaction.contains(id) && !(id == interaction.second && matches!(interaction.kind, InteractionKind::Nap { .. })))
     }
 
+    /// 새 공동 행동을 시작할 수 있는지(참여 중이 아니고 대기 시간이 끝났는지) 반환한다.
     fn ready(&self, id: u64) -> bool {
         !self.busy(id) && self.cooldowns.get(&id).copied().unwrap_or(0.0) <= 0.0
     }
 
-    /// 입력받은 개체와 상대의 공동 행동을 해제한다. ID로 관리하므로 그리는 순서가 바뀌어도 유지된다.
+    /// 마우스 입력을 받은 개체와 그 상대의 공동 행동을 끝내고, 둘 다 cooldown 동안 새로 참여하지 않게 한다.
     pub fn interrupt(&mut self, id: u64, pets: &mut [Pet], config: &SimConfig, rng: &mut impl Rng) {
         let mut index = 0;
         while index < self.interactions.len()
@@ -73,6 +89,8 @@ impl SocialState {
         self.cooldowns.insert(id, config.social.cooldown);
     }
 
+    /// 매 틱 물리 진행 전에 부른다. 진행 중인 공동 행동의 두 개체에 이번 틱의 행동을 정해 주고, 조건이 깨지거나 시간이 다 된 것은 끝낸다.
+    /// 그다음 새 공동 행동을 시작한다. 코 인사는 매 틱, 나머지는 attempt_interval마다 시도한다.
     pub fn prepare(&mut self, pets: &mut [Pet], surfaces: &[Surface], config: &SimConfig, dt: f64, rng: &mut impl Rng) {
         self.cooldowns.retain(|id, left| {
             *left -= dt;
@@ -145,7 +163,10 @@ impl SocialState {
         }
     }
 
+    /// 두 개체가 할 공동 행동을 고른다. 상대가 졸거나 자고 있으면 낮잠 합류, 둘 다 서 있거나 움직이는 중이면 뛰어넘기나 놀이이다.
+    /// 확률에서 떨어졌거나, 자리가 없거나, 이미 몸이 겹쳐 있으면 None을 반환한다.
     fn choose(a: &Pet, b: &Pet, pets: &[Pet], surfaces: &[Surface], config: &SimConfig, rng: &mut impl Rng) -> Option<Interaction> {
+        // 움직일 수 있는 쪽을 first로 둔다. 둘 다 움직일 수 있으면 상대 쪽으로 가고 있는 개체를 first로 둔다.
         let (mut first, mut second) = if free(a) { (a, b) } else { (b, a) };
         if !free(first)
         {
@@ -202,6 +223,7 @@ impl SocialState {
         {
             return None;
         };
+        // 낮잠 합류는 release_ratio 거리를 걷는 시간, 뛰어넘기는 웅크리기부터 착지까지의 시간이 제한이다.
         let left = match kind
         {
             InteractionKind::Nap { .. } => config.social.release_ratio * config.body_size / lifecycle_service::walk_speed(config),
@@ -216,6 +238,8 @@ impl SocialState {
         Some(Interaction { first: first.id, second: second.id, kind, left, expected: [first.behavior, second.behavior] })
     }
 
+    /// first가 second 쪽으로 걷거나 달리고 있고 거리가 hop_min_ratio~hop_trigger_ratio이면 뛰어넘기를 고려한다.
+    /// 착지점이 같은 구간 안에 있고, 위쪽 발판이 뛰는 높이를 가로막지 않고, 경로 근처에 세 번째 개체가 없을 때만 hop_chance로 뛴다.
     fn hop_kind(first: &Pet, second: &Pet, pets: &[Pet], surfaces: &[Surface], config: &SimConfig, rng: &mut impl Rng) -> Option<InteractionKind> {
         let distance = (first.x - second.x).abs();
         let sign = first.facing.sign();
@@ -236,11 +260,14 @@ impl SocialState {
         Some(InteractionKind::Hop { target_x, origin_x: first.x, surface: key })
     }
 
+    /// 두 개체에 이번 틱의 행동과 방향을 정해 준다. 이어갈 수 없으면(행동이 다른 곳에서 바뀜, 구간이 갈라지거나 멀어짐, 목표 도착) false를 반환한다.
+    /// dt가 0이면 막 시작한 것이다. 뛰어넘기는 이때 웅크리기를 시작한다.
     fn drive(interaction: &mut Interaction, pets: &mut [Pet], surfaces: &[Surface], config: &SimConfig, dt: f64, rng: &mut impl Rng) -> bool {
         let Some(first_index) = pets.iter().position(|pet| pet.id == interaction.first) else { return false; };
         let Some(second_index) = pets.iter().position(|pet| pet.id == interaction.second) else { return false; };
         let first = &pets[first_index];
         let second = &pets[second_index];
+        // 뛰는 개체는 웅크리기 → 공중 → 착지로 행동이 스스로 바뀌므로 비교하지 않는다.
         let hop = matches!(interaction.kind, InteractionKind::Hop { .. });
         if (!hop && first.behavior != interaction.expected[0]) || second.behavior != interaction.expected[1]
         {
@@ -274,6 +301,7 @@ impl SocialState {
             }
             InteractionKind::Chase { mut chaser, mut tag_left } =>
             {
+                // 쫓기는 쪽이 구간 끝에 닿을 참이거나 tag_seconds가 지나면 술래를 바꾼다. 바꾼 뒤에도 둘 중 하나가 구간을 벗어날 참이면 끝낸다.
                 let (_, span) = shared.unwrap();
                 let (chaser_pet, target) = if chaser == first.id { (first, second) } else { (second, first) };
                 let facing = toward(chaser_pet.x, target.x);
@@ -309,6 +337,7 @@ impl SocialState {
                 {
                     return false;
                 }
+                // 옆자리에 도착하면 같은 자세로 눕고 공동 행동을 끝낸다. 그 뒤로는 제 쉬는 시간대로 지낸다.
                 if first.x == target
                 {
                     pets[first_index].behavior = Behavior::Lounge(lounge);
@@ -329,6 +358,7 @@ impl SocialState {
                 {
                     return false;
                 }
+                // 꼭대기가 발에서 hop_height_ratio 위인 포물선으로, 올라가는 시간과 내려오는 시간이 같다. 상대는 서서 기다린다.
                 if dt == 0.0
                 {
                     let rise = (2.0 * config.body_size * config.social.hop_height_ratio / config.gravity).sqrt();
@@ -348,6 +378,8 @@ impl SocialState {
         true
     }
 
+    /// 끝난 공동 행동의 두 개체에 cooldown을 건다. 아직 공동 행동이 정해 준 행동을 하던 개체는 서서 쉬게 한다.
+    /// 앉거나 누운 개체, 착지 중인 개체, 낮잠의 상대는 하던 행동을 이어간다.
     fn finish(&mut self, interaction: Interaction, pets: &mut [Pet], config: &SimConfig, rng: &mut impl Rng) {
         for (index, id) in [interaction.first, interaction.second].iter().enumerate()
         {
@@ -366,6 +398,7 @@ impl SocialState {
         }
     }
 
+    /// 따라가거나 낮잠 자리로 가는 개체가 멈출 x. 물리 진행은 이 지점을 넘어가지 않는다.
     pub fn target_x(&self, id: u64, pets: &[Pet], config: &SimConfig) -> Option<f64> {
         let interaction = self.interactions.iter().find(|interaction| interaction.first == id)?;
         let first = pets.iter().find(|pet| pet.id == id)?;
@@ -378,6 +411,7 @@ impl SocialState {
         }
     }
 
+    /// 뛰어넘기마다 출발점부터 착지점까지(양쪽에 몸 절반 여유)를 예약한다. 참여하지 않는 개체는 이 구간에 들어오거나 착지하지 못한다.
     pub fn reservations(&self, config: &SimConfig) -> Vec<Reservation> {
         self.interactions.iter().filter_map(|interaction| {
             if let InteractionKind::Hop { target_x, origin_x, surface } = interaction.kind
@@ -393,22 +427,27 @@ impl SocialState {
     }
 }
 
+/// 발판 위에서 서 있거나 걷거나 달리는 중이라 공동 행동에 끌어들여도 되는지 반환한다.
 fn free(pet: &Pet) -> bool {
     pet.is_grounded() && matches!(pet.behavior, Behavior::Idle | Behavior::Walk | Behavior::Run)
 }
 
+/// pet이 other 쪽으로 걷거나 달리고 있는지 반환한다.
 fn approaching(pet: &Pet, other: &Pet) -> bool {
     matches!(pet.behavior, Behavior::Walk | Behavior::Run) && (other.x - pet.x) * pet.facing.sign() > 0.0
 }
 
+/// from에서 to를 바라보는 방향.
 fn toward(from: f64, to: f64) -> Facing {
     if to < from { Facing::Left } else { Facing::Right }
 }
 
+/// x에서 양옆으로 margin만큼이 모두 구간 안에 들어가는지 반환한다.
 fn fits(span: Span, x: f64, margin: f64) -> bool {
     span.start + margin <= x && x <= span.end - margin
 }
 
+/// 행동, 남은 시간, 방향을 한 번에 정한다.
 fn set(pet: &mut Pet, behavior: Behavior, facing: Facing, left: f64) {
     pet.behavior = behavior;
     pet.behavior_left = left;

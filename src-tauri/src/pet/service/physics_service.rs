@@ -15,6 +15,7 @@ pub struct MovementContext<'a> {
     pub reservations: &'a [Reservation],
     /// 공동 행동 중에는 무작위 다음 행동과 다른 발판으로의 점프를 고르지 않는다.
     pub managed: bool,
+    /// 공동 행동이 정한 멈출 x(따라가기, 낮잠 자리). 걸어도 이 지점을 넘어가지 않는다.
     pub target_x: Option<f64>,
 }
 
