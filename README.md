@@ -4,7 +4,7 @@
 
 ![A puppy walking along the top edge of a window](docs/Running.png)
 
-A desktop pet for macOS. Small animals live on your screen: they walk along the
+A desktop pet for macOS and Windows. Small animals live on your screen: they walk along the
 top edges of windows and the Dock, hop down to whatever is below, and can be
 picked up with the mouse.
 
@@ -61,8 +61,7 @@ npm run tauri dev
   without it, and window titles are never read.
 - **macOS and Windows** — on Windows the ground is the top of the taskbar
   (there is no Dock to stand on), and pets stay on the virtual desktop they
-  started on. Windows support for windows and the mouse is new and has not
-  been tried on a real machine yet. On Linux there is no window or mouse
+  started on. On Linux there is no window or mouse
   support yet, so pets only walk along the bottom of the screen.
 
 ## Development
