@@ -19,10 +19,11 @@ use crate::world::model::config::WorldConfig;
 use adapter::channel_sink::ChannelSink;
 use adapter::create_pointer_source;
 use adapter::overlay_window::WindowOverlayInput;
+use controller::tray::TrayActions;
 use model::config::HabitatConfig;
 use service::runner::{Runner, RunnerPorts};
 
-/// 루프 스레드와 트레이가 함께 쓰는 상태.
+/// 루프 스레드와 트레이, 설정 창이 함께 쓰는 상태.
 pub struct HabitatState {
     colony: Mutex<Colony>,
     /// 발판 디버그 표시 여부.
@@ -48,7 +49,8 @@ impl HabitatState {
 struct HabitatLoop(#[allow(dead_code)] Ticker);
 
 /// 서식지를 시작한다. 모니터마다 오버레이를 띄우고, 트레이를 설치하고, 시뮬레이션 루프를 돌린다.
-pub fn start(app: &AppHandle, open_log_viewer: fn(&AppHandle)) -> tauri::Result<()> {
+/// 상태는 Arc<HabitatState>로 등록해 설정 창이 바꾼 수치를 적용할 수 있게 한다.
+pub fn start(app: &AppHandle, config: SimConfig, actions: TrayActions) -> tauri::Result<()> {
     let monitors = monitor_source::read_monitors(app)?;
     if monitors.is_empty()
     {
@@ -61,15 +63,16 @@ pub fn start(app: &AppHandle, open_log_viewer: fn(&AppHandle)) -> tauri::Result<
     }
 
     let habitat_config = HabitatConfig::default();
-    let mut colony = Colony::new(SimConfig::default(), monitors.clone(), rand::thread_rng().gen());
+    let mut colony = Colony::new(config, monitors.clone(), rand::thread_rng().gen());
     colony.populate_if_empty();
     let state = Arc::new(HabitatState::new(colony));
+    app.manage(state.clone());
 
     let sink = Arc::new(ChannelSink::default());
     app.manage(sink.clone());
 
     let overlays = adapter::overlay_window::open_overlays(app, &monitors)?;
-    controller::tray::install(app, state.clone(), open_log_viewer)?;
+    controller::tray::install(app, state.clone(), actions)?;
 
     let ports = RunnerPorts {
         windows: create_window_source(&monitors),

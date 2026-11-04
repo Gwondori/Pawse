@@ -8,9 +8,12 @@ import "../styles/Overlay.css";
 import Home from "../pages/Home";
 import LogViewer from "../pages/LogViewer";
 import Overlay from "../pages/Overlay";
+import Settings from "../pages/Settings";
 
 // src-tauri habitat::adapter::overlay_window::OVERLAY_ROUTE 와 일치해야 한다.
 export const OVERLAY_PATH = "/overlay";
+// src-tauri settings::controller::window::SETTINGS_ROUTE 와 일치해야 한다.
+export const SETTINGS_PATH = "/settings";
 
 interface RouteConfig {
     path: string;
@@ -36,6 +39,7 @@ export default function AppRouter() {
                     ))}
                     <Route path="/log-viewer" element={<LogViewer />} />
                     <Route path={OVERLAY_PATH} element={<Overlay />} />
+                    <Route path={SETTINGS_PATH} element={<Settings />} />
                 </Routes>
             </BrowserRouter>
         </MantineProvider>

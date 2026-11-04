@@ -31,6 +31,8 @@ rand = "0.8"
 # no log viewer window.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-dialog = "2"
+# 설정 창의 로그인할 때 자동 실행(src/settings/adapter/autostart.rs).
+tauri-plugin-autostart = "2"
 
 # iOS: bridge fern logs to os_log so Console.app / Xcode show them (src/logger.rs).
 [target.'cfg(target_os = "ios")'.dependencies]

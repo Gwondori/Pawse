@@ -37,8 +37,16 @@ picked up with the mouse.
   not moved for a few seconds is ignored. Click a pet and it jumps in
   surprise; drag it to pick it up, and let go to drop it straight down.
 - **Tray menu** — adopt another pet, show the platforms as debug lines, open
-  the log viewer, quit. The app has no window and no Dock icon, only the menu
-  bar icon.
+  the settings, open the log viewer, quit. The app has no window and no Dock
+  icon, only the menu bar icon.
+- **Settings** — the *기본* tab turns launching at login on or off and sets how
+  many pets come along at launch. The *고급* tab lists every simulation value
+  (`SimConfig`) by group with a short description. Changes apply to the pets
+  at once and are saved to `settings.json` in the app's config folder
+  (`~/Library/Application Support/com.pawse.app` on macOS,
+  `%APPDATA%\com.pawse.app` on Windows), which keeps only the values that
+  differ from the defaults. Values matched to the length of a drawing (stride,
+  crouch, landing, getting-up times) are shown but locked.
 
 Pets are drawn from PNG sprite sheets in `public/sprites/`; the current sheets
 are a rabbit. Swapping the animal means replacing those files, as described in

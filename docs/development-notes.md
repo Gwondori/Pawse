@@ -3,7 +3,7 @@
 작업을 이어서 할 때 가장 먼저 읽는 문서다. 지금 상태, 사용자와 정한 원칙, 다음 할 일을 적는다.
 작업을 마치면 "현재 상태"와 "다음 할 일"을 고친다.
 
-기준일: 2026-11-02
+기준일: 2026-11-04
 
 ## 한눈에 보기
 
@@ -29,6 +29,9 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 | `src-tauri/src/pet/` | 펫 모델과 설정(`model/config.rs`의 `SimConfig`), 행동(`behavior_service`), 물리(`physics_service`), 무리 전체(`colony_service`) |
 | `src-tauri/src/pet/service/social_service.rs`, `spacing_service.rs` | 두 개체의 공동 행동과 중단·재시도 대기, 몸폭에 따른 이동·착지 공간과 뛰어넘기 구간 확보 |
 | `src-tauri/src/world/` | 창·Dock·모니터에서 발판 만들기. OS별 창 목록은 `adapter/macos.rs`, `adapter/windows.rs` |
+| `src-tauri/src/settings/` | 설정 창. 설정 파일 읽기·쓰기(`adapter/settings_file.rs`), 자동 실행(`adapter/autostart.rs`), 값 검사(`service/settings_service.rs`), 커맨드와 창 열기(`controller/`) |
+| `src-tauri/src/settings/service/sim_fields.rs` | 설정 창에 보이는 `SimConfig` 수치 목록. 이름·설명·범위·단위·잠금과 읽기·쓰기를 한곳에 둔다 |
+| `src/pages/Settings.tsx`, `src/components/settings/`, `src/lib/settings/` | 설정 화면(기본·고급 탭), 수치 입력란, 단위·백분율 변환 |
 | `src-tauri/src/*/adapter/` | OS 입출력. macOS(`macos*.rs`), Windows(`windows*.rs`), 그 밖의 플랫폼은 빈 구현(`noop.rs`) |
 | `src/lib/overlay/` | 보간, 스프라이트 설정 해석, 그리기, 에셋이 없을 때 쓰는 대체 그림 |
 | `src/types/overlay.ts` | 스냅샷 타입. `src-tauri/src/habitat/model/dto.rs`와 맞춰야 한다 |
@@ -93,7 +96,8 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 6. `public/sprites/sprite.json`과 `docs/sprite-contract.md`
 
 새 행동은 `src-tauri/src/pet/model/pet.rs`의 `Behavior`에 추가한다. 언제 시작하고 끝나는지는 `behavior_service.rs`,
-움직임은 `physics_service.rs`, 수치는 `SimConfig`에 둔다. 커서에 반응하는 행동은 `colony_service.rs`의 `update_petting`(쓰다듬기, 몸짓 판정은 `stroke_service.rs`)과 `update_curiosity`(킁킁)를 참고한다.
+움직임은 `physics_service.rs`, 수치는 `SimConfig`에 둔다. `SimConfig`에 필드를 더하면 설정 창 목록(`settings/service/sim_fields.rs`)에도 더한다.
+빠뜨리면 그 파일의 테스트 `every_sim_config_field_is_listed`가 컴파일되지 않는다. 그림 길이에 맞춘 값은 `.locked()`로 잠근다. 커서에 반응하는 행동은 `colony_service.rs`의 `update_petting`(쓰다듬기, 몸짓 판정은 `stroke_service.rs`)과 `update_curiosity`(킁킁)를 참고한다.
 펫끼리 하는 행동은 `social_service.rs`의 `SocialState`가 상대 ID로 관리한다. `Behavior`와 스냅샷 자세는 기존 것을 재사용한다.
 공동 행동 중인 개체는 `MovementContext::managed`로 무작위 행동·발판 이동을 잠시 막고, 따라가기와 낮잠 접근은 `target_x`에서 멈춘다.
 낮잠에 초대하는 개체는 평소대로 쉬는 시간을 소모한다. 상대가 먼저 깨면 접근을 취소하고, 합류 후에는 각자 평소대로 잔다.
@@ -191,8 +195,14 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 
 ## 결정 기록
 
+- 설정 창(사용자 선택, 2026-11-04): 트레이의 "설정"으로 연다. 기본 탭에는 시작 설정(로그인할 때 자동 실행, 처음 데려올 펫 수)만 두고,
+  고급 탭에서 `SimConfig` 수치 전체를 묶음별로 고친다. 바꾸면 바로 적용하고 저장해 다시 켜도 유지한다.
+  그림 길이에 맞춘 값(걸음·달리기 폭과 주기, 웅크리기·착지·잔동작·마무리 동작·찔림 시간)은 보여만 주고 잠근다.
+  설정 파일(앱 설정 폴더의 `settings.json`)에는 기본값과 다른 값만 키별로 저장한다. 코드의 기본값을 바꾸면 사용자가 고치지 않은 값에는 그대로 반영된다.
+  자동 실행 상태는 OS(macOS LaunchAgent, Windows 레지스트리 Run 키)에 있어 파일에 저장하지 않는다.
 - 펫끼리 상호작용은 거리와 발판 조건으로 범위를 정한다(사용자 합의, 2026-11-02).
-  같은 발판의 끊기지 않은 구간에서 자동으로 발생하고, 별도 설정 화면이나 켜기·끄기 메뉴는 추가하지 않는다.
+  같은 발판의 끊기지 않은 구간에서 자동으로 발생하고, 따로 켜고 끄는 메뉴는 두지 않는다.
+  (2026-11-04부터 거리와 확률은 설정 창 고급 탭의 "펫끼리"에서 고칠 수 있다. 확률을 0으로 두면 사실상 끈다.)
   다른 창까지 찾아가는 경로 탐색은 포함하지 않는다. 마우스 반응과 충돌 회피가 우선이고, 뛰어넘기는 경로와 착지 공간을 확보할 때만 한다.
 - 강아지에서 토끼로 바꿨다. 강아지 그림 파일은 아직 `public/sprites/`에 남아 있다(다음 할 일 참고).
 - 앱 아이콘은 템플릿의 Tauri 로고 대신 토끼 서 있는 자세(idle 0번)를 쓴다(사용자 선택, 2026-11-01). 그림은 고치지 않고 자르기·여백·크기 조절만 했다.
@@ -256,12 +266,17 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 - 되는 것: 서기, 걷기, 짧게 달리기, 쉬는 동안의 잔동작(둘러보기, 킁킁, 귀 닦기), 앉거나 누워 쉬기(졸기, 잠, 뒹굴기)와 일어나기,
   발판 끝에서 뛰어내리기와 돌아서기, 더 높은 발판(Dock, 옆 창)으로 뛰어오르기, 떨어지기와 착지, 들어 옮기기,
   머리를 왔다 갔다 쓰다듬기와 끝날 때 눈 뜨기, 클릭하면 놀라 뛰기, 커서를 올려 두거나 가까이 대면 킁킁거리기,
-  트레이 메뉴(토끼 데려오기, 발판 표시, 로그 뷰어, 종료).
+  트레이 메뉴(토끼 데려오기, 발판 표시, 설정, 로그 뷰어, 종료).
+- 설정 창(2026-11-04): 기본 탭(로그인할 때 자동 실행, 처음 데려올 펫 수)과 고급 탭(`SimConfig` 68개 값, 잠긴 값 12개)을 만들었다.
+  입력을 멈추고 0.4초 뒤(칸을 벗어나면 바로) 값을 보내고, Rust가 범위·정수·잠금·최소≤최대 짝을 검사한 뒤 무리에 적용하고 저장한다.
+  설정 파일은 실행할 때 읽고, 쓸 수 없는 값은 경고를 남기고 기본값을 쓴다. 로그에 `설정 파일: <경로>`가 남는다.
+  `npm run tauri dev`로 다시 시작했을 때 설정 파일을 읽고 정상 시작하는 것까지 확인했다. 창 화면은 아직 눈으로 보지 못했다
+  (트레이 메뉴가 macOS 손쉬운 사용 API로 열리지 않아 자동으로 띄우지 못했다).
 - 플랫폼: macOS와 Windows에서 쓰는 중이다. Windows는 사용자가 회사 PC에서 돌려 보고 잘 된다고 확인했다(2026-11-03).
   Linux는 창 목록·커서가 없어 바닥만 걷는다.
   Windows에서는 오버레이가 처음 가상 데스크톱에만 있다(tao에 모든 데스크톱에 보이기가 없다).
-- 테스트: Rust 108개, 프런트엔드 74개가 통과한다(상호작용 테스트 19개 추가).
-  2026-11-02에 타입 검사와 Windows `cargo check --target x86_64-pc-windows-gnu --all-targets`도 확인했다.
+- 테스트: Rust 129개, 프런트엔드 78개가 통과한다(설정 테스트 Rust 21개, 프런트엔드 4개 추가).
+  2026-11-04에 타입 검사와 Windows `cargo check --target x86_64-pc-windows-gnu --all-targets`도 확인했다.
 - 펫끼리 코 인사, 따라가기·술래잡기, 같이 낮잠, 자리 비켜주기를 구현했다(2026-11-02).
   2026-11-03에 사용자가 실제 앱에서 보고 움직임에 어색한 데가 없다고 확인했다. 같은 날 `SocialConfig` 필드와
   `social_service.rs`, `spacing_service.rs`의 함수에 설명 주석을 달았다(동작 변경 없음).
@@ -283,9 +298,16 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 ## 다음 할 일
 
 펫끼리 네 가지 상호작용은 v0.2.0으로 배포했고, 사용자가 실제 앱에서 움직임이 자연스럽다고 확인했다(2026-11-03).
-나중에 간격이나 빈도를 바꾸고 싶다는 말이 나오면 `SimConfig::social`의 값을 고친다. 필드마다 뜻을 주석으로 달아 두었고,
-몸폭 80pt 기준 실제 거리는 위 "시뮬레이션 수치" 표에 있다.
+간격이나 빈도는 이제 설정 창 고급 탭에서 바로 고쳐 볼 수 있다. 몸폭 80pt 기준 실제 거리는 위 "시뮬레이션 수치" 표에 있다.
 
+0. 설정 창을 실제 앱에서 확인한다(2026-11-04 구현, 화면은 아직 보지 못함).
+   - 트레이 "설정"으로 창이 뜨고 앞으로 오는지, 다시 누르면 같은 창이 앞으로 오는지, 닫았다 다시 열 수 있는지. 창에서 키보드 입력이 되는지.
+   - 고급 탭에서 값을 바꾸면 펫에게 바로 반영되는지(예: 몸 크기, 걷기 확률), 앱을 다시 켜도 남는지, "기본값으로"와 "모두 기본값으로".
+   - 최소가 최대보다 커지게 고치면 입력란 아래에 오류가 뜨는지. 백분율 입력(예: 30%)이 0.3으로 저장되는지(`settings.json`).
+   - 자동 실행 켜기·끄기. 개발 실행에서 켜면 `target/debug/pawse`가 등록되므로 확인 뒤 끈다.
+     설치본에서는 macOS `~/Library/LaunchAgents/pawse.plist`, Windows `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
+     (auto-launch 기본값이라 관리자 권한으로 실행 중이면 HKLM에 쓴다). 회사 PC NAC에서 막히면 그때 조치한다.
+   - Windows: 설정 파일은 `%APPDATA%\com.pawse.app\settings.json`. 창을 트레이에서 열 때 멈추지 않는지(비동기로 만든다).
 1. 실제 앱에서 눈으로 확인하고 수치를 다듬는다. 시트는 모두 행동으로 연결했다(사용자의 처음 목표: "동작을 여러 개 두어 자연스럽게").
    위 "현재 상태"의 확인하지 못한 목록을 본다. 수치는 대부분 `SimConfig`에 있고, 그림 길이와 묶인 값은 테스트가 짝을 검사한다.
    - (선택) 잡을 때 들리는 칸(drag-and-drop 2~6)과 놓은 뒤 내려오는 칸(18~27)은 아직 쓰지 않는다.

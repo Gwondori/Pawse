@@ -4,6 +4,8 @@ mod core;
 #[cfg(desktop)]
 mod habitat;
 mod pet;
+#[cfg(desktop)]
+mod settings;
 mod utils;
 mod world;
 
@@ -114,6 +116,9 @@ pub fn run() {
     // Desktop: save dialog for the log viewer's export (logger::export_logs).
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_dialog::init());
+    // 설정 창의 로그인할 때 자동 실행(settings::adapter::autostart). macOS는 LaunchAgent로 등록한다.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_autostart::Builder::new().build());
     builder
         .setup(|app| {
             logger::init(app.handle().clone());
@@ -131,7 +136,11 @@ pub fn run() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
             #[cfg(desktop)]
-            habitat::start(app.handle(), request_log_window)?;
+            {
+                let config = settings::load(app.handle())?;
+                let actions = habitat::controller::tray::TrayActions { open_settings: settings::controller::window::request, open_log_viewer: request_log_window };
+                habitat::start(app.handle(), config, actions)?;
+            }
 
             log::info!("Application started");
             Ok(())
@@ -144,6 +153,10 @@ pub fn run() {
             logger::get_log_buffer,
             logger::export_logs,
             habitat::controller::commands::subscribe_snapshot,
+            settings::controller::commands::get_settings,
+            settings::controller::commands::update_setting,
+            settings::controller::commands::reset_settings,
+            settings::controller::commands::set_autostart,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -38,6 +38,11 @@ impl Colony {
         &self.config
     }
 
+    /// 설정 창에서 바꾼 수치로 교체한다. 진행 중인 행동은 남은 시간만큼 이어가고, 다음 행동부터 새 수치를 쓴다.
+    pub fn set_config(&mut self, config: SimConfig) {
+        self.config = config;
+    }
+
     pub fn monitors(&self) -> &[MonitorArea] {
         &self.monitors
     }

@@ -1,0 +1,9 @@
+{
+    "$schema": "../gen/schemas/desktop-schema.json",
+    "identifier": "settings",
+    "description": "Capability for the settings window (label must match settings::controller::window::SETTINGS_WINDOW_LABEL)",
+    "windows": ["settings"],
+    "permissions": [
+        "core:default"
+    ]
+}
