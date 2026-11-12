@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CONTEXT_VAR, parseArguments } from "./options.mjs";
+import { CONTEXT_VAR, NOTARY_VAR, parseArguments } from "./options.mjs";
 
 describe("parseArguments", () => {
     it("builds but does not upload by default", () => {
@@ -40,6 +40,14 @@ describe("parseArguments", () => {
         );
 
         expect(options.dockerContext).toBe("desktop-linux");
+    });
+
+    it("takes the notary profile from the flag or the environment", () => {
+        expect(parseArguments([], {}).notaryProfile).toBe(null);
+        expect(parseArguments([], { [NOTARY_VAR]: "pawse" }).notaryProfile).toBe("pawse");
+        expect(
+            parseArguments(["--notary-profile", "other"], { [NOTARY_VAR]: "pawse" }).notaryProfile
+        ).toBe("other");
     });
 
     it("rejects an unknown option", () => {

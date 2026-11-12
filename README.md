@@ -134,6 +134,7 @@ npm run release -- --all --upload --no-build   # publish what is already built
 | `--no-build` | publish artifacts that are already built |
 | `--tag <name>` | release tag (default: `v` + the `tauri.conf.json` version) |
 | `--docker-context <name>` | docker context for the container builds |
+| `--notary-profile <name>` | notarytool keychain profile for notarizing the macOS dmg (also `TAURI_RELEASE_NOTARY_PROFILE`) |
 | `--rebuild-image` | rebuild the container image |
 | `--notes-file <path>` | file to use as the release body |
 | `--draft` / `--prerelease` | mark the release accordingly |
@@ -144,6 +145,39 @@ The options below `--no-build` only matter with `--upload`. Uploading stops on
 two conditions: uncommitted changes, and a tag that points at a different
 commit. Both would produce installers whose contents disagree. Neither check
 runs on a plain build, so building needs no repository and no remote at all.
+
+### macOS signing and notarization
+
+The script picks the signing identity for the macOS build itself:
+
+1. `APPLE_SIGNING_IDENTITY`, when set.
+2. Otherwise the keychain's **Developer ID Application** certificate, if there is
+   exactly one. An *Apple Development* certificate is not used: it is not valid
+   for distribution.
+3. Otherwise the ad-hoc signature (`bundle.macOS.signingIdentity: "-"` in
+   `tauri.conf.json`). Downloaded copies then need **Open Anyway** in System
+   Settings → Privacy & Security on first launch.
+
+With a Developer ID the dmg is signed too, and with `--notary-profile` it is
+notarized and stapled, so it opens without a warning. Store the credentials in
+the keychain once; the script never reads them itself:
+
+```sh
+xcrun notarytool store-credentials pawse-notary --apple-id <Apple ID> --team-id <team ID>
+npm run release -- --targets macos --notary-profile pawse-notary
+```
+
+Every macOS dmg is checked before it is gathered, `--no-build` included: the
+image is verified, mounted, and the app's signature checked with
+`codesign --verify --deep --strict`. A broken signature stops the script,
+because macOS would call the downloaded app damaged and offer only to move it to
+the Trash. v0.1.0 and v0.2.0 shipped that way: the linker had signed only the
+executable, not the bundle.
+
+Tauri clears extended attributes with `xattr -crs` before signing, which only
+the system `xattr` understands. The script puts the one from `getconf PATH` first
+for the build, so a Python `xattr` package earlier on `PATH` (pyenv, Homebrew)
+does not break it.
 
 ### Desktop: the container builds
 

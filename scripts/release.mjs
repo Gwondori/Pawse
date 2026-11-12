@@ -24,6 +24,12 @@
  *   --notes-file <path> file to use as the release body
  *   --docker-context <name>  docker context to use for container builds
  *                            (also settable through TAURI_RELEASE_DOCKER_CONTEXT)
+ *   --notary-profile <name>  notarytool keychain profile for notarizing the macOS dmg
+ *                            (also settable through TAURI_RELEASE_NOTARY_PROFILE)
+ *
+ * macOS 서명: 키체인에 "Developer ID Application" 인증서가 있으면 그것으로 서명하고,
+ * 없으면 임시 서명을 쓴다. 고르는 규칙과 공증 준비는 lib/macos.mjs에 있다.
+ * dmg는 빌드하지 않을 때(--no-build)도 모아 올리기 전에 서명을 검사하고, 깨졌으면 멈춘다.
  *   --rebuild-image     rebuild the container image
  *   --draft             mark the release as a draft
  *   --prerelease        mark the release as a prerelease
@@ -40,6 +46,16 @@ import { fileURLToPath } from "node:url";
 
 import { buildInContainer, dockerAvailable, ensureImage, nativePlatform } from "./lib/docker.mjs";
 import { log, output } from "./lib/log.mjs";
+import {
+    inspectDiskImage,
+    listSigningIdentities,
+    notarizeDiskImage,
+    pickSigningIdentity,
+    signDiskImage,
+    systemXattrEnvironment,
+    tauriSigningArgs,
+    usesCertificate
+} from "./lib/macos.mjs";
 import { parseArguments } from "./lib/options.mjs";
 import { parseRemote } from "./lib/remote.mjs";
 import { BUNDLE_ROOT, resolveTargets, TARGETS, usesContainer } from "./lib/targets.mjs";
@@ -99,8 +115,24 @@ async function main() {
             buildFrontend();
         }
 
-        for (const name of targets) {
-            buildTarget(name, options, projectName);
+        const macIdentity = targets.includes("macos") ? chooseMacIdentity() : null;
+        const macTools = targets.includes("macos")
+            ? await systemXattrEnvironment(process.env)
+            : { environment: {}, cleanup: async () => {} };
+
+        try {
+            for (const name of targets) {
+                const extra = name === "macos"
+                    ? { args: tauriSigningArgs(macIdentity), environment: macTools.environment }
+                    : undefined;
+                buildTarget(name, options, projectName, extra);
+            }
+        } finally {
+            await macTools.cleanup();
+        }
+
+        if (usesCertificate(macIdentity)) {
+            await finishMacDiskImages(macIdentity, options, version);
         }
     } else {
         log.info("skipping the build (--no-build)");
@@ -116,10 +148,13 @@ async function main() {
             throw new Error(`${name}: no artifact found in ${places}`);
         }
 
-        found.forEach((artifact) => {
+        for (const artifact of found) {
             log.info(`${name} · ${basename(artifact.path)} (${formatBytes(artifact.size)})`);
-            artifacts.push({ ...artifact, target: name });
-        });
+
+            // 서명이 깨진 dmg는 받은 맥에서 "손상됨"으로 보이므로 여기서 멈춘다.
+            const macos = name === "macos" ? await checkMacDiskImage(artifact.path, options) : null;
+            artifacts.push({ ...artifact, target: name, macos });
+        }
     }
 
     log.info(`artifacts gathered in ${RELEASE_DIR}`);
@@ -144,11 +179,15 @@ async function main() {
     output(`${remote.origin}/${remote.owner}/${remote.repo}/releases/tag/${encodeURIComponent(tag)}`);
 }
 
-function buildTarget(name, options, projectName) {
+/**
+ * extra는 네이티브 빌드에만 쓴다. args는 tauri 인자 끝에 붙고(macOS 서명 인증서),
+ * environment는 tauri 프로세스의 환경 변수에 더해진다(macOS 기본 xattr).
+ */
+function buildTarget(name, options, projectName, extra = { args: [], environment: {} }) {
     const target = TARGETS[name];
 
     if (!usesContainer(target)) {
-        buildNative(name, target);
+        buildNative(name, target, extra);
         return;
     }
 
@@ -204,9 +243,9 @@ function buildFrontend() {
     run("npm", ["run", "build"]);
 }
 
-function buildNative(name, target) {
+function buildNative(name, target, extra) {
     // Throws with an actionable message when an SDK is missing.
-    const environment = target.environment ? target.environment() : {};
+    const environment = { ...(target.environment ? target.environment() : {}), ...extra.environment };
 
     // The mobile projects are generated, not committed. Create them on demand.
     if (target.project && !existsSync(join(PROJECT_ROOT, target.project.marker))) {
@@ -215,7 +254,68 @@ function buildNative(name, target) {
     }
 
     log.step(`${name}: tauri ${target.buildArgs.join(" ")}`);
-    runTauri(target.buildArgs, environment);
+    runTauri([...target.buildArgs, ...extra.args], environment);
+}
+
+/** 고른 인증서를 알린다. null이면 tauri.conf.json의 임시 서명으로 빌드한다. */
+function chooseMacIdentity() {
+    const identity = pickSigningIdentity(process.env, listSigningIdentities());
+
+    if (usesCertificate(identity)) {
+        log.info(`macos: signing with ${identity}`);
+    } else {
+        log.warn(
+            "macos: no Developer ID Application certificate in the keychain, so the app gets an "
+            + "ad-hoc signature. macOS blocks its first launch until it is allowed in "
+            + "System Settings > Privacy & Security"
+        );
+    }
+
+    return identity;
+}
+
+/** Developer ID로 빌드한 dmg에 서명하고, 프로필이 있으면 공증을 받는다. */
+async function finishMacDiskImages(identity, options, version) {
+    const paths = (await Promise.all(
+        TARGETS.macos.artifacts.map((rule) => bundleFiles(rule, version))
+    )).flat();
+
+    for (const path of paths) {
+        log.step(`macos: signing ${basename(path)}`);
+        signDiskImage(path, identity);
+
+        if (!options.notaryProfile) {
+            log.warn(
+                `macos: ${basename(path)} is signed but not notarized, so macOS still blocks its first `
+                + "launch. Pass --notary-profile (see lib/macos.mjs for setting one up)"
+            );
+            continue;
+        }
+
+        log.step(`macos: notarizing ${basename(path)} (this usually takes a few minutes)`);
+        const id = notarizeDiskImage(path, options.notaryProfile);
+        log.info(`macos: notarized and stapled (submission ${id})`);
+    }
+}
+
+/** dmg 안 앱의 서명을 검사해 알린다. 깨졌으면 inspectDiskImage가 예외를 던진다. */
+async function checkMacDiskImage(path, options) {
+    const reports = await inspectDiskImage(path);
+
+    for (const report of reports) {
+        const kind = report.adhoc ? "ad-hoc signature" : report.authority ?? "unknown signer";
+        const gate = report.accepted ? "opens without a warning" : "first launch must be allowed by the user";
+        log.info(`macos · ${report.app}: ${kind}, ${report.stapled ? "notarized" : "not notarized"}, ${gate}`);
+
+        if (!report.accepted && options.upload) {
+            log.warn(
+                `macos: ${report.app} is not notarized. The release notes should tell users to use `
+                + "Open Anyway in System Settings > Privacy & Security"
+            );
+        }
+    }
+
+    return reports;
 }
 
 function runTauri(args, environment) {
@@ -319,31 +419,19 @@ async function collectArtifacts(target, { version, productName }) {
     const artifacts = [];
 
     for (const rule of target.artifacts) {
-        const directory = join(PROJECT_ROOT, rule.dir);
-        let entries = [];
-
-        try {
-            entries = await readdir(directory);
-        } catch {
-            continue;
-        }
-
-        const matched = entries.filter((name) => {
-            const versionMatches = rule.requireVersion === false || name.includes(version);
-            return name.endsWith(rule.extension) && versionMatches;
-        });
+        const matched = await bundleFiles(rule, version);
 
         if (matched.length > 1 && rule.name) {
             throw new Error(
-                `${directory} holds ${matched.length} ${rule.extension} files, so the one to `
+                `${join(PROJECT_ROOT, rule.dir)} holds ${matched.length} ${rule.extension} files, so the one to `
                 + "publish is ambiguous. Remove the stale ones and build again"
             );
         }
 
         await mkdir(RELEASE_DIR, { recursive: true });
 
-        for (const name of matched) {
-            const source = join(directory, name);
+        for (const source of matched) {
+            const name = basename(source);
             const published = rule.name
                 ? rule.name.replace("{product}", productName).replace("{version}", version)
                 : name;
@@ -361,6 +449,25 @@ async function collectArtifacts(target, { version, productName }) {
     }
 
     return artifacts;
+}
+
+/** 규칙에 맞는 빌드 결과 파일의 경로. 폴더가 없으면 빈 목록이다. */
+async function bundleFiles(rule, version) {
+    const directory = join(PROJECT_ROOT, rule.dir);
+    let entries = [];
+
+    try {
+        entries = await readdir(directory);
+    } catch {
+        return [];
+    }
+
+    return entries
+        .filter((name) => {
+            const versionMatches = rule.requireVersion === false || name.includes(version);
+            return name.endsWith(rule.extension) && versionMatches;
+        })
+        .map((name) => join(directory, name));
 }
 
 async function sha256(path) {
@@ -527,9 +634,28 @@ function defaultNotes(productName, version, artifacts) {
         "",
         "Each file ships with a `.sha256` next to it.",
         "",
-        "Nothing here is code signed. On macOS, open the app with right click > Open the first time.",
-        "The Android and iOS builds are unsigned and meant for sideloading."
+        ...macSigningNote(artifacts),
+        "The Windows, Linux, Android and iOS builds are not code signed. The mobile ones are meant for sideloading."
     ].join("\n");
+}
+
+/** 기본 릴리스 본문의 macOS 안내. 검사 결과에 맞춰 고른다. */
+function macSigningNote(artifacts) {
+    const reports = artifacts.flatMap((artifact) => artifact.macos ?? []);
+
+    if (reports.length === 0) {
+        return [];
+    }
+
+    if (reports.every((report) => report.accepted)) {
+        return ["The macOS app is signed and notarized by Apple."];
+    }
+
+    // macOS 15부터는 Finder의 오른쪽 클릭 > 열기로 넘어갈 수 없다.
+    return [
+        "The macOS app is not notarized by Apple, so macOS blocks its first launch.",
+        "Open System Settings > Privacy & Security and click Open Anyway."
+    ];
 }
 
 function formatBytes(bytes) {

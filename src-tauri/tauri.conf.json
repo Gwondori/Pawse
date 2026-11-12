@@ -27,6 +27,9 @@
             "icons/icon.icns",
             "icons/icon.ico"
         ],
+        "macOS": {
+            "signingIdentity": "-"
+        },
         "iOS": {
             "minimumSystemVersion": "15.0"
         }

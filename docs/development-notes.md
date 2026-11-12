@@ -3,7 +3,7 @@
 작업을 이어서 할 때 가장 먼저 읽는 문서다. 지금 상태, 사용자와 정한 원칙, 다음 할 일을 적는다.
 작업을 마치면 "현재 상태"와 "다음 할 일"을 고친다.
 
-기준일: 2026-11-09
+기준일: 2026-11-12
 
 ## 한눈에 보기
 
@@ -52,6 +52,8 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 - 스프라이트 정리: `python3 scripts/sprites/clean_sheets.py` (numpy, scipy, Pillow 필요). 결과를 스스로 검증하고, 틀리면 실패로 끝난다.
 - 릴리스는 `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`의 버전과 변경 내용을 먼저 커밋·푸시한 뒤 그 커밋에서 빌드한다.
   테스트 → 설치 파일 빌드 → SHA-256·DMG 검증 → 릴리스 노트와 함께 업로드 → 원격 파일 재다운로드 검증 순서다.
+  `release.mjs`는 macOS dmg를 모을 때마다(`--no-build` 포함) 마운트해서 앱 서명을 검사하고, 깨졌으면 멈춘다.
+  서명 인증서 고르기와 공증은 `scripts/lib/macos.mjs`와 README의 "macOS signing and notarization"에 있다.
   토큰 파일은 읽어서 업로드 프로세스의 `GITEA_TOKEN`으로만 전달하고, 내용은 출력하거나 커밋하지 않는다.
 - 앱 아이콘: `python3 scripts/icons/make_app_icon.py`(Pillow 필요)로 `sprite.json`의 `idle` 첫 칸에서 1024px 원본(`src-tauri/icons/app-icon.png`)을 만들고,
   `npm run tauri icon src-tauri/icons/app-icon.png`로 플랫폼별 아이콘을 만든다. 함께 생기는 `icons/android`, `icons/ios`는 데스크톱 전용이라 지운다.
@@ -274,6 +276,16 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
   2026-11-03~04에 Windows 실기 확인을 반영해 v0.1.0, v0.2.0 릴리스 노트의 Windows 문장을 고치고, Gitea 릴리스 본문도 API(PATCH)로 같은 내용으로 바꿨다.
   `release.mjs`는 기존 릴리스 본문을 덮어쓰지 않으므로 본문만 고칠 때는 API를 직접 쓴다. 설치 파일은 건드리지 않았다.
   Gitea의 v0.1.0 본문은 사용자가 직접 올린 것이라 저장소 파일과 달리 제목 줄이 없고 줄 끝이 CRLF다. 고칠 때 그 형식을 유지한다.
+- **macOS dmg 서명 문제(2026-11-10 발견)**: v0.1.0, v0.2.0 dmg의 앱은 링커가 실행 파일에만 붙인 서명뿐이고 앱 묶음은 서명되지 않았다
+  (`codesign --verify`: "code has no resources but signature indicates they must be present").
+  다른 맥에서 내려받으면 "손상됨, 휴지통으로 이동"만 뜨고 "그래도 열기"도 나오지 않는다(사용자가 겪음). 빌드한 맥에서는 격리 표시가 없어 몰랐다.
+  두 릴리스 노트와 Gitea 본문(API PATCH, v0.1.0은 CRLF 유지)의 macOS 안내를 `/usr/bin/xattr -dr com.apple.quarantine /Applications/pawse.app`로 바꿨다.
+  `xattr`는 전체 경로로 쓴다. 이 맥처럼 pyenv·Homebrew의 파이썬 `xattr`가 PATH 앞에 있으면 `-r`이 없다. 설치 파일은 바꾸지 않았다.
+  고친 것: `tauri.conf.json`에 `bundle.macOS.signingIdentity: "-"`(앱 묶음 전체 임시 서명), `scripts/lib/macos.mjs`(인증서 고르기, dmg 서명·공증, dmg 검사),
+  `release.mjs`가 dmg마다 검사하고 깨졌으면 멈춤, tauri의 `xattr -crs`가 시스템 xattr을 쓰도록 빌드 중에만 PATH 앞에 둠, 옵션 `--notary-profile`.
+  HEAD로 시험 빌드해서 서명 검사 통과(`flags=adhoc,runtime`, Info.plist·리소스 봉인)와 기존 0.2.0 dmg에서 검사가 멈추는 것을 확인했다.
+  시험 빌드는 0.2.0 이름이라 치우고 원래 0.2.0 파일(`release/`, `bundle/`)을 해시까지 같게 되돌렸다. 새 서명 앱을 실제로 띄워 보지는 않았다.
+  이 맥의 키체인에는 `Apple Development` 인증서만 있고 `Developer ID Application`과 공증 프로필은 아직 없다.
 - 되는 것: 서기, 걷기, 짧게 달리기, 쉬는 동안의 잔동작(둘러보기, 킁킁, 귀 닦기), 앉거나 누워 쉬기(졸기, 잠, 뒹굴기)와 일어나기,
   발판 끝에서 뛰어내리기와 돌아서기, 더 높은 발판(Dock, 옆 창)으로 뛰어오르기, 떨어지기와 착지, 들어 옮기기,
   머리를 왔다 갔다 쓰다듬기와 끝날 때 눈 뜨기, 클릭하면 놀라 뛰기, 커서를 올려 두거나 가까이 대면 킁킁거리기,
@@ -284,7 +296,7 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
   `npm run tauri dev`로 다시 시작했을 때 설정 파일을 읽고 정상 시작하는 것까지 확인했다. 창 화면은 아직 눈으로 보지 못했다
   (트레이 메뉴가 macOS 손쉬운 사용 API로 열리지 않아 자동으로 띄우지 못했다).
 - 플랫폼: macOS와 Windows에서 쓰는 중이다. Windows는 사용자가 회사 PC에서 돌려 보고 잘 된다고 확인했다(2026-11-03).
-  2026-11-05: 오래 켜 두면 Windows에서 펫이 8px 떠 보이던 문제를 고쳤다(오버레이 창이 모니터 영역에서 벗어나면 다시 맞춘다. "다음 할 일" 3 참고).
+  2026-11-05: 오래 켜 두면 Windows에서 펫이 8px 떠 보이던 문제를 고쳤다(오버레이 창이 모니터 영역에서 벗어나면 다시 맞춘다. "다음 할 일" 4 참고).
   회사 PC에서 개발 실행으로 창을 (-8,-8) 2576x1456, 위치만, 크기만 어긋나게 옮겨 보고 매번 한 번에 제자리로 돌아오는 것과 펫 발이 작업 표시줄 윗변에 붙는 것을 확인했다.
   설치본(v0.2.0)에는 아직 없다.
   2026-11-05: 펫을 오른쪽 클릭하면 뜨던 웹뷰 기본 메뉴를 막았다(위 "결정 기록"). 타입 검사와 프런트엔드 테스트만 돌렸고 실제 앱에서는 아직 보지 못했다.
@@ -321,7 +333,15 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 펫끼리 네 가지 상호작용은 v0.2.0으로 배포했고, 사용자가 실제 앱에서 움직임이 자연스럽다고 확인했다(2026-11-03).
 간격이나 빈도는 이제 설정 창 고급 탭에서 바로 고쳐 볼 수 있다. 몸폭 80pt 기준 실제 거리는 위 "시뮬레이션 수치" 표에 있다.
 
-0. 설정 창을 실제 앱에서 확인한다(2026-11-04 구현, 화면은 아직 보지 못함).
+0. macOS 정식 서명과 공증(사용자는 Apple 개발자 등록이 돼 있다, 2026-11-10).
+   - 사용자가 `Developer ID Application` 인증서를 만들어 이 맥 키체인에 넣는다(Xcode > Settings > Accounts > Manage Certificates, 또는 developer.apple.com).
+   - 공증 자격 증명을 키체인 프로필로 저장한다: `xcrun notarytool store-credentials pawse-notary --apple-id <Apple ID> --team-id <팀 ID>`(앱 암호 필요).
+   - 그다음 `npm run release -- --targets macos --notary-profile pawse-notary`로 빌드하면 `Developer ID`로 서명·공증된다. 공증 경로는 아직 한 번도 돌려 보지 않았다.
+   - 새 서명(하드닝 런타임 켜짐)으로 앱이 정상 실행되는지, 손쉬운 사용 권한을 다시 받는지 확인한다. 서명이 바뀌면 권한 목록의 기존 항목이 맞지 않을 수 있다.
+   - 다음 릴리스는 0.3.0으로 낸다(사용자 결정, 2026-11-12). 설정 창(`19e7fe7`)과 이 서명 수정이 들어간다. v0.1.0, v0.2.0 설치 파일은 교체하지 않는다.
+     `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`의 버전을 올리고 `docs/release-notes/v0.3.0.md`를 새로 쓴다.
+     macOS 안내는 실제 서명 상태에 맞춘다(공증되면 안내가 필요 없고, 임시 서명이면 "그래도 열기"를 안내한다).
+1. 설정 창을 실제 앱에서 확인한다(2026-11-04 구현, 화면은 아직 보지 못함).
    - 트레이 "설정"으로 창이 뜨고 앞으로 오는지, 다시 누르면 같은 창이 앞으로 오는지, 닫았다 다시 열 수 있는지. 창에서 키보드 입력이 되는지.
    - 고급 탭에서 값을 바꾸면 펫에게 바로 반영되는지(예: 몸 크기, 걷기 확률), 앱을 다시 켜도 남는지, "기본값으로"와 "모두 기본값으로".
    - 최소가 최대보다 커지게 고치면 입력란 아래에 오류가 뜨는지. 백분율 입력(예: 30%)이 0.3으로 저장되는지(`settings.json`).
@@ -329,16 +349,16 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
      설치본에서는 macOS `~/Library/LaunchAgents/pawse.plist`, Windows `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
      (auto-launch 기본값이라 관리자 권한으로 실행 중이면 HKLM에 쓴다). 회사 PC NAC에서 막히면 그때 조치한다.
    - Windows: 설정 파일은 `%APPDATA%\com.pawse.app\settings.json`. 창을 트레이에서 열 때 멈추지 않는지(비동기로 만든다).
-1. 실제 앱에서 눈으로 확인하고 수치를 다듬는다. 시트는 모두 행동으로 연결했다(사용자의 처음 목표: "동작을 여러 개 두어 자연스럽게").
+2. 실제 앱에서 눈으로 확인하고 수치를 다듬는다. 시트는 모두 행동으로 연결했다(사용자의 처음 목표: "동작을 여러 개 두어 자연스럽게").
    위 "현재 상태"의 확인하지 못한 목록을 본다. 수치는 대부분 `SimConfig`에 있고, 그림 길이와 묶인 값은 테스트가 짝을 검사한다.
    - (선택) 잡을 때 들리는 칸(drag-and-drop 2~6)과 놓은 뒤 내려오는 칸(18~27)은 아직 쓰지 않는다.
-2. 강아지(누렁이, 말티즈): 사용자가 `docs/puppy-sprite-plan.md`대로 ComfyUI에서 시트를 만드는 중이다. 시트가 오면 그 문서의 "그림이 오면 할 일"을 본다.
+3. 강아지(누렁이, 말티즈): 사용자가 `docs/puppy-sprite-plan.md`대로 ComfyUI에서 시트를 만드는 중이다. 시트가 오면 그 문서의 "그림이 오면 할 일"을 본다.
    - 생성은 Lightning 없이 정식 설정만 쓴다(사용자 제안, 2026-11-09). 시드 여러 개를 한 번에 큐에 넣어 자리를 비운 동안 돌리고,
      결과는 claude.ai 검토 페이지(휴대폰에서도 재생됨)에 올려 고른다. 같은 시드라도 장 수를 바꾸면 움직임이 달라지므로 고를 때와 같은 장 수로 만든다.
    - 정리 스크립트를 강아지 시트에 맞게 고친다(지금은 토끼 원본 전용).
    - 여러 동물을 함께 두는 구조: 종별 스프라이트 폴더와 `sprite.json`, 종별 데려오기 메뉴, 종별로 그림 길이에 묶인 `SimConfig` 값.
    - 기지개 시트를 잠의 마무리로 쓰려면 `outro`가 다른 시트를 가리킬 수 있게 계약을 넓힌다.
-3. Windows: 회사 PC에서 잘 돈다고 사용자가 확인했다(2026-11-03). 문제가 생기면 아래부터 본다.
+4. Windows: 회사 PC에서 잘 돈다고 사용자가 확인했다(2026-11-03). 문제가 생기면 아래부터 본다.
    - **펫이 바닥에서 떠 보이던 문제(2026-11-04 보고, 2026-11-05 원인 확인·수정)**: 오버레이 창이 모니터보다 사방으로 8px씩 커진 채
      (-8, -8)에 놓여 있었다(회사 PC, Windows 11, 배율 100% 모니터 2대, 주 모니터 2560x1440에서 창이 (-8,-8)-(2568,1448)).
      그림은 창 왼쪽 위 기준으로 그리므로 모든 펫이 8px 위·왼쪽으로 밀려 보였다. 작업 영역과 작업 표시줄은 정확했고 발판 계산도 맞았다.
@@ -354,12 +374,12 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
    - 클릭할 때 쓰던 창의 포커스가 사라지면 `WS_EX_NOACTIVATE`, 펫이 없는 곳의 클릭이 아래 창으로 가지 않으면 커서 통과 처리를 본다.
    - 배율이 다른 모니터를 함께 쓸 때 오버레이와 펫 위치가 어긋날 수 있다(위 "Windows 좌표").
    - 회사 PC NAC: 설치나 로그 쓰기(`%LOCALAPPDATA%` 아래)가 막히면 그때 조치한다.
-4. 정리
+5. 정리
    - 강아지 파일 `public/sprites/idle.png`, `run.png`(빌드에 약 290KB)는 사용자가 나중에 강아지를 추가할 때 참고하려고 그대로 둔다(2026-11-01 결정).
      옮기거나 지우지 않는다. `public/sprites/puppy/`도 사용자가 만든 폴더다(하위 `idle/`, `run/`은 비어 있다).
    - `docs/Running.png` 스크린샷이 아직 강아지다.
    - (선택) `scripts/lib/docker.mjs`의 제외 목록에 `./assets`를 추가한다.
-5. 나중에: 창과의 상호작용(WorkCat처럼)
+6. 나중에: 창과의 상호작용(WorkCat처럼)
    - 새 권한 없이: 창 옆면 타기, 앞쪽 창이 가리는 만큼 잘라 그려 창 뒤에 숨기, 창을 흔들면 휘청이다 떨어지기.
    - 손쉬운 사용 권한(Dock 때문에 이미 받는다)으로: 창 밀기, 매달려 끌어내리기. 거슬릴 수 있으니 켜고 끄는 옵션으로 둔다.
    - 피할 것: 화면 기록 권한(창 제목·내용), 입력 모니터링 권한.
