@@ -12,10 +12,13 @@ const MS_PER_SECOND = 1000;
 // 펫을 잡고 있는 동안 오버레이에 붙이는 클래스. 커서를 grabbing 모양으로 바꾼다.
 const GRABBING_CLASS = "is-grabbing";
 
-// 펫을 오른쪽 클릭할 때 웹뷰 기본 메뉴(새로고침, 요소 검사 등)를 띄우지 않는다.
-// 펫 전용 메뉴를 만들면 이 처리에서 띄운다.
-function blockDefaultMenu(event: React.MouseEvent) {
+// 펫을 오른쪽 클릭하면 웹뷰 기본 메뉴(새로고침, 요소 검사 등) 대신 펫 메뉴(돌려보내기)를 띄운다.
+// 오버레이는 커서가 펫 위에 있을 때만 입력을 받는다. 어느 펫인지는 Rust가 커서 위치로 찾는다.
+function openPetMenu(event: React.MouseEvent) {
     event.preventDefault();
+    invoke("open_pet_menu").catch((error) => {
+        console.error(`펫 메뉴를 띄우지 못했다: ${String(error)}`);
+    });
 }
 
 // 모니터 하나를 덮는 투명 오버레이.
@@ -119,7 +122,7 @@ function Overlay() {
     }, []);
 
     return (
-        <div ref={stageRef} className="overlay-stage" onContextMenu={blockDefaultMenu}>
+        <div ref={stageRef} className="overlay-stage" onContextMenu={openPetMenu}>
             <canvas ref={spriteCanvasRef} className="overlay-canvas" />
             <canvas ref={layerCanvasRef} className="overlay-canvas" />
         </div>

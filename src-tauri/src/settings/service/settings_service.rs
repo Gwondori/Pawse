@@ -11,6 +11,8 @@ use crate::settings::service::sim_fields::{self, SimField, GROUP_ORDER, ORDERED_
 
 /// 값이 기본값과 이만큼(상대 오차) 가까우면 기본값으로 본다. 설정 창의 백분율 환산에서 생기는 오차를 흡수한다.
 const DEFAULT_TOLERANCE: f64 = 1e-9;
+/// 분 단위 값의 오류 메시지를 만들 때 쓴다. 값은 초로 저장한다.
+const SECONDS_PER_MINUTE: f64 = 60.0;
 
 /// 받을 수 없는 설정 값. 메시지는 설정 창에 그대로 보인다.
 #[derive(Debug, Clone, PartialEq)]
@@ -212,15 +214,13 @@ fn view(field: &SimField, config: &SimConfig, defaults: &SimConfig) -> FieldView
     }
 }
 
-/// 오류 메시지에 쓰는 범위. 백분율은 설정 창과 같이 %로 쓴다.
+/// 오류 메시지에 쓰는 범위. 백분율과 분은 설정 창과 같은 단위로 쓴다.
 fn range_text(field: &SimField) -> String {
-    if field.unit == FieldUnit::Percent
+    match field.unit
     {
-        format!("{}~{}%", field.min * 100.0, field.max * 100.0)
-    }
-    else
-    {
-        format!("{}~{}", field.min, field.max)
+        FieldUnit::Percent => format!("{}~{}%", field.min * 100.0, field.max * 100.0),
+        FieldUnit::Minutes => format!("{}~{}분", field.min / SECONDS_PER_MINUTE, field.max / SECONDS_PER_MINUTE),
+        _ => format!("{}~{}", field.min, field.max),
     }
 }
 

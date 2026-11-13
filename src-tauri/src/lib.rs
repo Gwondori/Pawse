@@ -153,6 +153,7 @@ pub fn run() {
             logger::get_log_buffer,
             logger::export_logs,
             habitat::controller::commands::subscribe_snapshot,
+            habitat::controller::pet_menu::open_pet_menu,
             settings::controller::commands::get_settings,
             settings::controller::commands::update_setting,
             settings::controller::commands::reset_settings,

@@ -65,6 +65,7 @@ fn behavior_pose(behavior: Behavior) -> (Pose, bool) {
         Behavior::Poked => (Pose::Poked, false),
         Behavior::Crouch(_) => (Pose::Crouch, false),
         Behavior::Land => (Pose::Land, false),
+        Behavior::Leave { .. } => (Pose::Run, false),
     }
 }
 
@@ -136,6 +137,7 @@ mod tests {
             behavior_left: 1.0,
             footing: Footing::Grounded { surface: SurfaceKey::Ground(1) },
             curiosity_cooldown: 0.0,
+            departing: false,
         }
     }
 

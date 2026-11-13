@@ -63,8 +63,8 @@ pub fn start(app: &AppHandle, config: SimConfig, actions: TrayActions) -> tauri:
     }
 
     let habitat_config = HabitatConfig::default();
-    let mut colony = Colony::new(config, monitors.clone(), rand::thread_rng().gen());
-    colony.populate_if_empty();
+    // 처음 펫들은 루프가 발판을 읽은 뒤 데려온다(runner.rs).
+    let colony = Colony::new(config, monitors.clone(), rand::thread_rng().gen());
     let state = Arc::new(HabitatState::new(colony));
     app.manage(state.clone());
 
@@ -72,7 +72,8 @@ pub fn start(app: &AppHandle, config: SimConfig, actions: TrayActions) -> tauri:
     app.manage(sink.clone());
 
     let overlays = adapter::overlay_window::open_overlays(app, &monitors)?;
-    controller::tray::install(app, state.clone(), actions)?;
+    let population = controller::tray::install(app, state.clone(), actions)?;
+    controller::pet_menu::install(app, state.clone());
 
     let ports = RunnerPorts {
         windows: create_window_source(&monitors),
@@ -80,6 +81,7 @@ pub fn start(app: &AppHandle, config: SimConfig, actions: TrayActions) -> tauri:
         pointer: create_pointer_source(&monitors),
         sink,
         input: Box::new(WindowOverlayInput::new(app)),
+        population: Box::new(population),
     };
     let mut runner = Runner::new(state, ports, overlays, WorldConfig::default(), &habitat_config);
     let ticker = ticker::spawn("habitat-loop", habitat_config.tick_interval, habitat_config.max_step, move |dt| runner.on_tick(dt))?;

@@ -103,11 +103,30 @@ impl Default for SocialConfig {
     }
 }
 
+/// 켜 둔 동안 펫이 저절로 놀러 오고 돌아가는 설정.
+/// 간격마다 한 번씩, 펫 수가 최대보다 적으면 한 마리가 놀러 오거나 최소보다 많으면 한 마리가 돌아간다(둘 다 되면 반반).
+/// 직접 데려오거나 돌려보내 범위를 벗어나도 그대로 두고, 이후 오가면서 범위 안으로 돌아온다. 최소와 최대가 같으면 그 수에 머문다.
+#[derive(Debug, Clone)]
+pub struct VisitConfig {
+    pub min_population: usize,
+    pub max_population: usize,
+    /// 한 번 오가고 다음에 오가기까지의 시간(초).
+    pub interval: SecondsRange,
+}
+
+impl Default for VisitConfig {
+    fn default() -> Self {
+        Self { min_population: 1, max_population: 3, interval: SecondsRange { min: 180.0, max: 600.0 } }
+    }
+}
+
 /// 시뮬레이션 수치 모음. 거리 단위는 point, 시간 단위는 초이다.
 #[derive(Debug, Clone)]
 pub struct SimConfig {
     /// 펫끼리 상호작용과 몸 간격.
     pub social: SocialConfig,
+    /// 저절로 놀러 오고 돌아가기.
+    pub visits: VisitConfig,
     pub gravity: f64,
     pub max_fall_speed: f64,
     /// 걸음 한 주기 동안 나아가는 거리(몸 가로폭 대비 비율). 걷는 속도는 몸 가로폭 x 이 값 / walk_cycle_seconds 이다.
@@ -119,7 +138,8 @@ pub struct SimConfig {
     /// 달리기 한 주기 동안 나아가는 거리(몸 가로폭 대비)와 한 주기의 길이(초). 걷기와 같은 방법으로 sprite.json의 run에 맞춘다.
     pub run_stride_ratio: f64,
     pub run_cycle_seconds: f64,
-    /// 가장자리에서 뛰어내릴 때 위로 튀어 오르는 속도.
+    /// 가장자리에서 뛰어내릴 때 위로 튀어 오르는 속도. 가로 속도는 이 높이로 돌아올 때 몸 전체가 발판 끝을 지나도록 정한다.
+    /// 0이면 발판 끝을 넘지 못하므로 뛰어내리지 않고 돌아선다.
     pub hop_speed: f64,
     /// 다음 행동을 고를 때 옆에 뛰어오를 만한 더 높은 발판이 있으면 뛰어오를 확률.
     pub jump_chance: f64,
@@ -161,7 +181,7 @@ pub struct SimConfig {
     pub doze_outro_seconds: f64,
     pub sleep_outro_seconds: f64,
     pub roll_outro_seconds: f64,
-    /// 발판 가장자리에 닿았을 때 뛰어내릴 확률(나머지는 돌아선다).
+    /// 몸 앞쪽이 발판 가장자리에 닿았을 때 뛰어내릴 확률(나머지는 돌아선다).
     pub edge_drop_chance: f64,
     /// 머리(귀 포함)가 차지하는 영역. 쓰다듬기는 커서가 이 안에서 왔다 갔다 할 때만 된다.
     pub head_area: HeadArea,
@@ -186,12 +206,15 @@ pub struct SimConfig {
     pub rescue_margin: f64,
     /// 처음 실행할 때 데려오는 펫 수.
     pub initial_population: usize,
+    /// 새로 온 펫은 화면 아래쪽 발판(바닥이나 Dock) 위 이 높이(몸 가로폭 대비)에서 나타나 떨어진다.
+    pub spawn_drop_ratio: f64,
 }
 
 impl Default for SimConfig {
     fn default() -> Self {
         Self {
             social: SocialConfig::default(),
+            visits: VisitConfig::default(),
             gravity: 1800.0,
             max_fall_speed: 1400.0,
             // 토끼 걷기 그림(calm-walk) 한 주기 17칸을 그려진 빠르기(8fps)로 재생하는 값이다(stepRatio 0.048 x 17칸, 17칸 / 8fps).
@@ -243,6 +266,7 @@ impl Default for SimConfig {
             poked_seconds: 3.25,
             rescue_margin: 400.0,
             initial_population: 1,
+            spawn_drop_ratio: 1.0,
         }
     }
 }

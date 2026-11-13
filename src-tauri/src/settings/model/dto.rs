@@ -37,6 +37,8 @@ pub enum FieldGroup {
 pub enum FieldUnit {
     Percent,
     Seconds,
+    /// 분. 값은 초로 저장하고 설정 창에서 분으로 보여 준다.
+    Minutes,
     Points,
     /// 몸 가로폭 대비 비율.
     BodyRatio,

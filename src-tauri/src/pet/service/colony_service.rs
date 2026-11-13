@@ -1,7 +1,7 @@
 //! 펫 무리 전체의 상태와 진행을 관리한다.
 
 use rand::rngs::StdRng;
-use rand::SeedableRng;
+use rand::{Rng, SeedableRng};
 
 use crate::pet::model::config::SimConfig;
 use crate::pet::model::pet::{Behavior, Footing, Pet};
@@ -25,13 +25,17 @@ pub struct Colony {
     cursor_still: f64,
     strokes: StrokeTracker,
     social: SocialState,
+    /// 다음에 한 마리가 놀러 오거나 돌아가기까지 남은 시간(초).
+    visit_left: f64,
     next_id: u64,
     rng: StdRng,
 }
 
 impl Colony {
     pub fn new(config: SimConfig, monitors: Vec<MonitorArea>, seed: u64) -> Self {
-        Self { config, monitors, surfaces: Vec::new(), pets: Vec::new(), cursor: None, cursor_still: 0.0, strokes: StrokeTracker::default(), social: SocialState::default(), next_id: 1, rng: StdRng::seed_from_u64(seed) }
+        let mut rng = StdRng::seed_from_u64(seed);
+        let visit_left = config.visits.interval.sample(&mut rng);
+        Self { config, monitors, surfaces: Vec::new(), pets: Vec::new(), cursor: None, cursor_still: 0.0, strokes: StrokeTracker::default(), social: SocialState::default(), visit_left, next_id: 1, rng }
     }
 
     pub fn config(&self) -> &SimConfig {
@@ -39,7 +43,9 @@ impl Colony {
     }
 
     /// 설정 창에서 바꾼 수치로 교체한다. 진행 중인 행동은 남은 시간만큼 이어가고, 다음 행동부터 새 수치를 쓴다.
+    /// 오가는 간격을 줄였으면 기다리던 시간도 새 최대 간격을 넘지 않게 줄인다.
     pub fn set_config(&mut self, config: SimConfig) {
+        self.visit_left = self.visit_left.min(config.visits.interval.max);
         self.config = config;
     }
 
@@ -67,12 +73,48 @@ impl Colony {
         }
     }
 
-    /// 털옷이 무작위인 펫을 새로 데려온다. 임의 모니터 위쪽에서 떨어진다. 데려온 펫의 ID를 반환한다.
+    /// 털옷이 무작위인 펫을 새로 데려온다. 임의 모니터의 화면 아래쪽에 나타나 떨어진다. 데려온 펫의 ID를 반환한다.
     pub fn adopt(&mut self) -> Option<u64> {
         let id = self.take_id();
-        let pet = lifecycle_service::spawn_founder(id, &self.monitors, &mut self.rng)?;
+        let pet = lifecycle_service::spawn_founder(id, &self.monitors, &self.surfaces, &self.config, &mut self.rng)?;
         self.pets.push(pet);
         Some(id)
+    }
+
+    /// 떠나는 중인 펫을 뺀 수.
+    pub fn present_count(&self) -> usize {
+        self.pets.iter().filter(|pet| !pet.departing).count()
+    }
+
+    /// 펫을 돌려보낸다. 하던 동작을 마치고 가까운 화면 끝으로 달려 나간다.
+    /// 마지막 한 마리이거나, 없거나, 이미 떠나는 중이면 false를 반환한다.
+    pub fn send_away(&mut self, id: u64) -> bool {
+        if self.present_count() <= 1 || !self.pets.iter().any(|pet| pet.id == id && !pet.departing)
+        {
+            return false;
+        }
+        self.social.interrupt(id, &mut self.pets, &self.config, &mut self.rng);
+        if let Some(pet) = self.pets.iter_mut().find(|pet| pet.id == id)
+        {
+            pet.departing = true;
+            // 잡혀 있었으면 놓는다. 떨어져 착지한 뒤 달려 나간다.
+            if pet.is_held()
+            {
+                pet.footing = Footing::Airborne { vx: 0.0, vy: 0.0 };
+            }
+        }
+        true
+    }
+
+    /// 가장 늦게 온 펫을 돌려보낸다. 돌려보낸 펫의 ID를 반환한다.
+    pub fn send_away_newest(&mut self) -> Option<u64> {
+        let id = self.pets.iter().filter(|pet| !pet.departing).map(|pet| pet.id).max()?;
+        self.send_away(id).then_some(id)
+    }
+
+    /// 커서 아래에 있는 펫. 오른쪽 클릭한 펫을 찾을 때 쓴다.
+    pub fn pet_under_cursor(&self) -> Option<u64> {
+        self.cursor.and_then(|(x, y)| self.pet_at(x, y))
     }
 
     /// 발판 목록을 교체한다.
@@ -97,6 +139,8 @@ impl Colony {
 
     /// 모든 개체를 dt초만큼 진행한다.
     pub fn tick(&mut self, dt: f64) {
+        self.update_visits(dt);
+        self.update_departures();
         self.update_petting(dt);
         self.update_curiosity(dt);
         let Colony { config, monitors, surfaces, pets, rng, social, .. } = self;
@@ -108,6 +152,76 @@ impl Colony {
             let context = MovementContext { peers: &peers, reservations: &reservations, managed: social.manages(pet.id), target_x: social.target_x(pet.id, &peers, config) };
             physics_service::step_in_colony(pet, surfaces, monitors, config, dt, rng, &context);
             peers[index] = pet.clone();
+        }
+        pets.retain(|pet| {
+            let gone = lifecycle_service::has_left(pet, monitors, config);
+            if gone
+            {
+                log::info!("펫 {}가 화면 밖으로 나가 무리에서 빠졌다.", pet.id);
+            }
+            !gone
+        });
+    }
+
+    /// 간격마다 한 마리가 놀러 오거나 돌아간다. 최대보다 적으면 올 수 있고, 최소보다 많으면 갈 수 있다. 둘 다 되면 반반이다.
+    /// 돌아갈 만한 펫(발판 위에서 서 있거나 걷거나 잔동작 중)이 없으면 이번에는 오지도 가지도 않는다.
+    fn update_visits(&mut self, dt: f64) {
+        self.visit_left -= dt;
+        if self.visit_left > 0.0
+        {
+            return;
+        }
+        self.visit_left = self.config.visits.interval.sample(&mut self.rng);
+        let present = self.present_count();
+        let candidate = self.leave_candidate();
+        let can_arrive = present < self.config.visits.max_population;
+        let can_leave = present > self.config.visits.min_population.max(1) && candidate.is_some();
+        let arrive = match (can_arrive, can_leave)
+        {
+            (true, true) => self.rng.gen_bool(0.5),
+            (true, false) => true,
+            (false, true) => false,
+            (false, false) => return,
+        };
+        if arrive
+        {
+            if let Some(id) = self.adopt()
+            {
+                log::info!("펫 {}가 놀러 왔다. 지금 {}마리", id, present + 1);
+            }
+        }
+        else if let Some(id) = candidate.filter(|id| self.send_away(*id))
+        {
+            log::info!("펫 {}가 돌아간다. 남는 펫 {}마리", id, present - 1);
+        }
+    }
+
+    /// 저절로 돌아갈 펫을 무작위로 고른다. 사람이 만지고 있거나 쉬는 중인 펫은 고르지 않는다.
+    fn leave_candidate(&mut self) -> Option<u64> {
+        let candidates: Vec<u64> = self.pets.iter().filter(|pet| !pet.departing && pet.is_grounded() && matches!(pet.behavior, Behavior::Idle | Behavior::Walk | Behavior::Run | Behavior::Fidget(_))).map(|pet| pet.id).collect();
+        if candidates.is_empty()
+        {
+            return None;
+        }
+        Some(candidates[self.rng.gen_range(0..candidates.len())])
+    }
+
+    /// 돌려보내기로 한 펫이 하던 동작을 마치면 가까운 화면 끝으로 달려 나가게 한다.
+    /// 앉거나 누워 있으면 먼저 일어나고, 일어나기·착지·웅크리기 중이거나 공중에 있거나 잡혀 있으면 끝나기를 기다린다.
+    fn update_departures(&mut self) {
+        let Colony { config, monitors, pets, .. } = self;
+        for pet in pets.iter_mut().filter(|pet| pet.departing && pet.is_grounded())
+        {
+            match pet.behavior
+            {
+                Behavior::Leave { .. } | Behavior::Outro(_) | Behavior::Land | Behavior::Crouch(_) => {}
+                Behavior::Lounge(_) => behavior_service::get_up(pet, config),
+                _ =>
+                {
+                    let facing = lifecycle_service::exit_facing(pet, monitors, config);
+                    behavior_service::leave(pet, facing);
+                }
+            }
         }
     }
 
@@ -141,7 +255,7 @@ impl Colony {
         let Some((x, y)) = cursor else {
             return;
         };
-        let targets: Vec<_> = pets.iter().filter(|pet| pet.is_grounded() && pet.curiosity_cooldown <= 0.0 && matches!(pet.behavior, Behavior::Idle | Behavior::Walk)).filter_map(|pet| {
+        let targets: Vec<_> = pets.iter().filter(|pet| !pet.departing && pet.is_grounded() && pet.curiosity_cooldown <= 0.0 && matches!(pet.behavior, Behavior::Idle | Behavior::Walk)).filter_map(|pet| {
             let center_y = pet.y - config.body_size / 2.0;
             ((x - pet.x).hypot(y - center_y) <= config.sniff_distance).then_some(pet.id)
         }).collect();
@@ -155,14 +269,15 @@ impl Colony {
         }
     }
 
-    /// (x, y)에 머리(귀 포함)가 있는 발판 위의 펫 중 맨 위에 그려지는 개체의 ID를 반환한다.
+    /// (x, y)에 머리(귀 포함)가 있는 발판 위의 펫 중 맨 위에 그려지는 개체의 ID를 반환한다. 떠나는 펫은 빼고 찾는다.
     fn grounded_head_at(&self, x: f64, y: f64) -> Option<u64> {
-        self.pets.iter().rev().find(|pet| pet.is_grounded() && lifecycle_service::head_rect(pet, &self.config).contains(x, y)).map(|pet| pet.id)
+        self.pets.iter().rev().find(|pet| !pet.departing && pet.is_grounded() && lifecycle_service::head_rect(pet, &self.config).contains(x, y)).map(|pet| pet.id)
     }
 
     /// (x, y)를 덮고 있는 펫 중 맨 위에 그려지는 개체의 ID를 반환한다. 목록의 뒤쪽 개체가 위에 그려진다.
+    /// 떠나는 펫은 잡거나 누를 수 없어 빼고 찾는다. 그 위의 클릭은 아래 창으로 간다.
     pub fn pet_at(&self, x: f64, y: f64) -> Option<u64> {
-        self.pets.iter().rev().find(|pet| lifecycle_service::body_rect(pet, &self.config).contains(x, y)).map(|pet| pet.id)
+        self.pets.iter().rev().find(|pet| !pet.departing && lifecycle_service::body_rect(pet, &self.config).contains(x, y)).map(|pet| pet.id)
     }
 
     /// 잡혀 있는 펫이 있는지 확인한다.
@@ -251,7 +366,7 @@ mod tests {
         let mut colony = colony(2);
         colony.populate_if_empty();
         assert_eq!(colony.pets().len(), 2);
-        // 작업 영역 위에서 바닥까지 약 0.9초가 걸리고, 착지 후에는 최소 대기 시간 동안 멈춰 있다.
+        // 바닥 위 몸 높이에서 나타나 0.3초쯤 떨어지고, 착지 후에는 최소 대기 시간 동안 멈춰 있다.
         for _ in 0..66
         {
             colony.tick(1.0 / 60.0);
@@ -918,5 +1033,145 @@ mod tests {
             colony.tick(DT);
             assert_separated(&colony);
         }
+    }
+
+    #[test]
+    fn founders_appear_just_above_the_ground() {
+        let mut colony = colony(3);
+        colony.populate_if_empty();
+        let drop = colony.config.body_size * colony.config.spawn_drop_ratio;
+        for pet in colony.pets()
+        {
+            assert_eq!(pet.y, 725.0 - drop);
+        }
+    }
+
+    #[test]
+    fn the_last_pet_is_not_sent_away() {
+        let mut colony = social_colony(&[500.0]);
+        let id = colony.pets[0].id;
+        assert!(!colony.send_away(id));
+        assert_eq!(colony.send_away_newest(), None);
+        assert!(!colony.pets[0].departing);
+    }
+
+    #[test]
+    fn a_pet_sent_away_runs_off_the_nearest_edge_and_leaves() {
+        let mut colony = social_colony(&[200.0, 600.0]);
+        let (near_left, other) = (colony.pets[0].id, colony.pets[1].id);
+        assert!(colony.send_away(near_left));
+        assert!(!colony.send_away(near_left), "이미 떠나는 중이다");
+        assert!(!colony.send_away(other), "마지막 한 마리는 남긴다");
+        colony.tick(DT);
+        let leaving = pet(&colony, near_left);
+        assert_eq!(leaving.behavior, Behavior::Leave { off_edge: false });
+        assert_eq!(leaving.facing, Facing::Left);
+        assert_eq!(colony.present_count(), 1);
+        assert_eq!(colony.pet_at(leaving.x, leaving.y - 10.0), None, "떠나는 펫은 잡거나 누를 수 없다");
+        // 288pt/s로 200pt를 달려 화면 끝을 넘고, 몸이 다 나가면 빠진다.
+        for _ in 0..120
+        {
+            colony.tick(DT);
+        }
+        assert_eq!(colony.pets().len(), 1);
+        assert_eq!(colony.pets()[0].id, other);
+    }
+
+    #[test]
+    fn the_newest_pet_is_sent_away_from_the_tray() {
+        let mut colony = social_colony(&[200.0, 500.0, 800.0]);
+        let newest = colony.pets.iter().map(|pet| pet.id).max().unwrap();
+        assert_eq!(colony.send_away_newest(), Some(newest));
+        assert_ne!(colony.send_away_newest(), Some(newest));
+        assert_eq!(colony.send_away_newest(), None);
+    }
+
+    #[test]
+    fn a_lounging_pet_gets_up_before_it_leaves() {
+        let mut colony = social_colony(&[300.0, 700.0]);
+        let id = colony.pets[0].id;
+        colony.pets[0].behavior = Behavior::Lounge(Lounge::Sleep);
+        assert!(colony.send_away(id));
+        colony.tick(DT);
+        assert_eq!(pet(&colony, id).behavior, Behavior::Outro(Outro::Lounge(Lounge::Sleep)));
+        let outro_ticks = (colony.config.sleep_outro_seconds / DT).ceil() as usize + 1;
+        for _ in 0..outro_ticks
+        {
+            colony.tick(DT);
+        }
+        assert!(matches!(pet(&colony, id).behavior, Behavior::Leave { .. }));
+    }
+
+    #[test]
+    fn a_held_pet_sent_away_is_dropped_and_leaves_after_landing() {
+        let mut colony = social_colony(&[300.0, 700.0]);
+        let id = colony.pets[0].id;
+        assert!(colony.grab(id, 300.0, 700.0));
+        assert!(colony.send_away(id));
+        assert!(!pet(&colony, id).is_held());
+        let mut ran = false;
+        for _ in 0..240
+        {
+            colony.tick(DT);
+            ran |= colony.pets().iter().any(|pet| pet.id == id && matches!(pet.behavior, Behavior::Leave { .. }));
+        }
+        assert!(ran);
+    }
+
+    fn visiting(colony: &mut Colony, min_population: usize, max_population: usize) {
+        colony.config.visits = crate::pet::model::config::VisitConfig { min_population, max_population, interval: crate::pet::model::config::SecondsRange { min: 1.0, max: 1.0 } };
+        colony.visit_left = 0.0;
+    }
+
+    #[test]
+    fn visitors_come_and_go_within_the_range() {
+        let mut colony = social_colony(&[200.0]);
+        visiting(&mut colony, 1, 3);
+        let (mut grew, mut shrank) = (false, false);
+        let mut last = colony.present_count();
+        for _ in 0..(60 * 120)
+        {
+            colony.tick(DT);
+            let present = colony.present_count();
+            assert!((1..=3).contains(&present), "{}마리", present);
+            grew |= present > last;
+            shrank |= present < last;
+            last = present;
+        }
+        assert!(grew && shrank);
+    }
+
+    #[test]
+    fn visitors_fill_up_to_a_fixed_count_and_stop() {
+        let mut colony = social_colony(&[200.0]);
+        visiting(&mut colony, 3, 3);
+        for _ in 0..(60 * 10)
+        {
+            colony.tick(DT);
+        }
+        assert_eq!(colony.present_count(), 3);
+        assert_eq!(colony.pets().len(), 3);
+    }
+
+    #[test]
+    fn a_crowd_above_the_maximum_thins_out() {
+        let mut colony = social_colony(&[100.0, 350.0, 600.0, 850.0]);
+        visiting(&mut colony, 2, 2);
+        for _ in 0..(60 * 10)
+        {
+            colony.tick(DT);
+        }
+        assert_eq!(colony.present_count(), 2);
+        assert_eq!(colony.pets().len(), 2, "떠난 펫은 화면 밖으로 나가 빠진다");
+    }
+
+    #[test]
+    fn shortening_the_interval_shortens_the_wait() {
+        let mut colony = colony(1);
+        colony.visit_left = 500.0;
+        let mut config = colony.config.clone();
+        config.visits.interval = crate::pet::model::config::SecondsRange { min: 10.0, max: 20.0 };
+        colony.set_config(config);
+        assert_eq!(colony.visit_left, 20.0);
     }
 }

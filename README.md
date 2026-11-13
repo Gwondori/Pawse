@@ -16,7 +16,9 @@ picked up with the mouse.
 - **Moving** — pets mostly walk, and now and then dash off at a hop for a
   couple of seconds. Walking up to the Dock or a lower window beside it, a
   pet often crouches and jumps up onto it instead of passing behind, and every
-  landing ends with a little crouch.
+  landing ends with a little crouch. When its front reaches the end of a
+  platform, a pet turns around or hops down, so it never stands half off the
+  edge; a pet that lands hanging over an edge steps back on before it rests.
 - **Resting** — between walks a pet stands still, or does something on the
   spot: looks around, sniffs the air or cleans an ear. Now and then it settles
   in for a while instead: it sits down and dozes off, lies down to sleep, or
@@ -24,6 +26,15 @@ picked up with the mouse.
   to the end.
 - **Moving windows** — a pet keeps its place on the screen and only follows the
   window's height. If the window slides out from under it, it falls.
+- **Coming and going** — a new pet appears a little above the bottom of a
+  screen (or above the Dock) and drops down. Right-click a pet and choose
+  *돌려보내기*, or pick *토끼 한 마리 돌려보내기* in the tray menu to send the
+  newest one home: it finishes getting up or landing, then runs off the nearer
+  edge of the screens and is gone. The last pet always stays. While pawse
+  runs, now and then a pet drops in or heads home on its own, so the count
+  wanders between the minimum and maximum set in the settings (1 to 3 by
+  default, every 3 to 10 minutes). Setting both to the same number keeps the
+  count fixed.
 - **토끼끼리 상호작용** — 같은 발판의 이어진 구간에서 가까워지면 서로 마주 보고
   킁킁거리거나, 걸어서 따라가고 달리며 술래를 바꿉니다. 자거나 조는 토끼 옆에
   빈자리가 있으면 다가가 함께 쉽니다. 이동 중에는 몸이 겹치기 전에 돌아서며,
@@ -36,11 +47,14 @@ picked up with the mouse.
   or walking turn and sniff it (at most every 20 seconds); a cursor that has
   not moved for a few seconds is ignored. Click a pet and it jumps in
   surprise; drag it to pick it up, and let go to drop it straight down.
-- **Tray menu** — adopt another pet, show the platforms as debug lines, open
-  the settings, open the log viewer, quit. The app has no window and no Dock
+  Right-click a pet for its menu. A pet that is heading home ignores the
+  mouse.
+- **Tray menu** — adopt another pet, send the newest one home, show the
+  platforms as debug lines, open the settings, open the log viewer, quit. The app has no window and no Dock
   icon, only the menu bar icon.
-- **Settings** — the *기본* tab turns launching at login on or off and sets how
-  many pets come along at launch. The *고급* tab lists every simulation value
+- **Settings** — the *기본* tab turns launching at login on or off, sets how
+  many pets come along at launch, and sets how many pets come and go on their
+  own and how often. The *고급* tab lists every simulation value
   (`SimConfig`) by group with a short description. Changes apply to the pets
   at once and are saved to `settings.json` in the app's config folder
   (`~/Library/Application Support/com.pawse.app` on macOS,

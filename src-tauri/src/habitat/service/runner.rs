@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use crate::core::interval::Interval;
-use crate::habitat::adapter::{OverlayInput, PointerSource, SnapshotSink};
+use crate::habitat::adapter::{OverlayInput, PointerSource, PopulationListener, SnapshotSink};
 use crate::habitat::model::config::HabitatConfig;
 use crate::habitat::model::dto::{OverlayBinding, OverlaySnapshot};
 use crate::habitat::model::input::PointerState;
@@ -23,6 +23,7 @@ pub struct RunnerPorts {
     pub pointer: Box<dyn PointerSource>,
     pub sink: Arc<dyn SnapshotSink>,
     pub input: Box<dyn OverlayInput>,
+    pub population: Box<dyn PopulationListener>,
 }
 
 pub struct Runner {
@@ -37,6 +38,8 @@ pub struct Runner {
     tracker: PointerTracker,
     /// 지금 마우스 입력을 받고 있는 오버레이 label. 바뀔 때만 창 설정을 바꾼다.
     interactive: Option<String>,
+    /// 마지막으로 알린 펫 수(떠나는 중인 펫 제외). 바뀔 때만 알린다.
+    present: Option<usize>,
 }
 
 impl Runner {
@@ -51,6 +54,7 @@ impl Runner {
             dock: None,
             tracker: PointerTracker::new(config),
             interactive: None,
+            present: None,
         }
     }
 
@@ -71,12 +75,17 @@ impl Runner {
         let pointer = self.ports.pointer.read();
 
         let show_surfaces = self.state.show_surfaces.load(Ordering::Relaxed);
-        let (snapshots, hovering): (Vec<(String, OverlaySnapshot)>, bool) = {
+        let (snapshots, hovering, present): (Vec<(String, OverlaySnapshot)>, bool, usize) = {
             let mut colony = self.state.colony();
             if let Some(windows) = windows
             {
                 let surfaces = surface_service::build_surfaces(&windows, colony.monitors(), self.dock.as_ref(), &self.world_config);
                 colony.set_surfaces(surfaces);
+            }
+            // 처음 펫들은 발판(바닥, Dock)을 안 뒤에 데려와야 화면 아래쪽 발판 위에 나타난다.
+            if !colony.surfaces().is_empty()
+            {
+                colony.populate_if_empty();
             }
             let hovering = self.tracker.update(&mut colony, pointer, dt);
             colony.tick(dt);
@@ -88,10 +97,16 @@ impl Runner {
                     (overlay.label.clone(), snapshot)
                 })
                 .collect();
-            (snapshots, hovering)
+            (snapshots, hovering, colony.present_count())
         };
 
         self.update_interactive(pointer.filter(|_| hovering));
+        // 트레이 메뉴 갱신은 메인 스레드를 기다리므로 무리 잠금을 푼 뒤에 한다. 메인 스레드의 메뉴 처리도 무리 잠금을 쓴다.
+        if self.present != Some(present)
+        {
+            self.present = Some(present);
+            self.ports.population.population_changed(present);
+        }
         for (label, snapshot) in snapshots
         {
             self.ports.sink.publish(&label, snapshot);

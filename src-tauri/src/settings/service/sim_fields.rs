@@ -14,7 +14,9 @@ type Access = (&'static str, Getter, Setter);
 pub const GROUP_ORDER: [FieldGroup; 7] = [FieldGroup::Start, FieldGroup::Body, FieldGroup::Move, FieldGroup::Rest, FieldGroup::Jump, FieldGroup::Mouse, FieldGroup::Social];
 
 /// 앞의 값이 뒤의 값보다 클 수 없는 짝.
-pub const ORDERED_PAIRS: [(&str, &str); 8] = [
+pub const ORDERED_PAIRS: [(&str, &str); 10] = [
+    ("visits.min_population", "visits.max_population"),
+    ("visits.interval.min", "visits.interval.max"),
     ("idle_time.min", "idle_time.max"),
     ("walk_time.min", "walk_time.max"),
     ("run_time.min", "run_time.max"),
@@ -106,11 +108,15 @@ pub fn fields() -> &'static [SimField] {
 
 fn build() -> Vec<SimField> {
     use FieldGroup::{Body, Jump, Mouse, Move, Rest, Social, Start};
-    use FieldUnit::{Acceleration, BodyRatio, Percent, Pets, Points, Seconds, Speed, Times};
+    use FieldUnit::{Acceleration, BodyRatio, Minutes, Percent, Pets, Points, Seconds, Speed, Times};
 
     const CHANCE: (f64, f64, f64) = (0.0, 1.0, 0.01);
     vec![
-        field(access!(initial_population), Start, Pets, (1.0, 10.0, 1.0), "처음 데려올 펫 수", "앱을 켤 때 데려오는 펫 수. 다음 실행부터 적용된다. 지금 더 데려오려면 트레이 메뉴를 쓴다."),
+        field(access!(initial_population), Start, Pets, (1.0, 10.0, 1.0), "처음 데려올 펫 수", "앱을 켤 때 데려오는 펫 수. 다음 실행부터 적용된다. 지금 더 데려오거나 돌려보내려면 트레이 메뉴나 펫 오른쪽 클릭 메뉴를 쓴다."),
+        field(access!(visits.min_population), Start, Pets, (1.0, 10.0, 1.0), "저절로 오가는 펫 수(최소)", "켜 둔 동안 가끔 한 마리씩 놀러 오거나 돌아간다. 펫 수가 최소보다 많을 때만 돌아간다. 최소와 최대를 같게 두면 그 수에 머문다."),
+        field(access!(visits.max_population), Start, Pets, (1.0, 10.0, 1.0), "저절로 오가는 펫 수(최대)", "펫 수가 최대보다 적을 때만 놀러 온다. 직접 데려와 최대보다 많아지면 그 뒤로는 하나씩 돌아가기만 한다."),
+        field(access!(visits.interval.min), Start, Minutes, (60.0, 7200.0, 30.0), "오가는 간격(최소)", "한 마리가 오가고 다음에 오가기까지의 시간. 최소와 최대 사이에서 무작위로 고른다."),
+        field(access!(visits.interval.max), Start, Minutes, (60.0, 7200.0, 30.0), "오가는 간격(최대)", "한 마리가 오가고 다음에 오가기까지의 시간. 최소와 최대 사이에서 무작위로 고른다."),
 
         field(access!(body_size), Body, Points, (40.0, 160.0, 1.0), "몸 크기", "화면에 그리는 몸 가로폭. 그림의 몸 가로폭(px)이 이 값 × 화면 배율보다 작으면 그림이 흐려진다."),
 
@@ -123,8 +129,8 @@ fn build() -> Vec<SimField> {
         field(access!(run_time.max), Move, Seconds, (0.5, 30.0, 0.5), "달리는 시간(최대)", "한 번 달릴 때 이어가는 시간. 최소와 최대 사이에서 무작위로 고른다."),
         field(access!(idle_time.min), Move, Seconds, (0.0, 60.0, 0.5), "서 있는 시간(최소)", "걷지 않기로 했을 때 그냥 서 있는 시간. 최소와 최대 사이에서 무작위로 고른다."),
         field(access!(idle_time.max), Move, Seconds, (0.0, 60.0, 0.5), "서 있는 시간(최대)", "걷지 않기로 했을 때 그냥 서 있는 시간. 최소와 최대 사이에서 무작위로 고른다."),
-        field(access!(edge_drop_chance), Move, Percent, CHANCE, "가장자리에서 뛰어내릴 확률", "발판 끝에 닿았을 때 뛰어내릴 확률. 나머지는 돌아선다."),
-        field(access!(hop_speed), Move, Speed, (0.0, 1000.0, 10.0), "뛰어내릴 때 튀어 오르는 속도", "발판 끝에서 뛰어내릴 때 위로 튀어 오르는 속도."),
+        field(access!(edge_drop_chance), Move, Percent, CHANCE, "가장자리에서 뛰어내릴 확률", "몸 앞쪽이 발판 끝에 닿았을 때 아래에 받아 줄 발판이 있으면 뛰어내릴 확률. 나머지는 돌아선다."),
+        field(access!(hop_speed), Move, Speed, (0.0, 1000.0, 10.0), "뛰어내릴 때 튀어 오르는 속도", "발판 끝에서 뛰어내릴 때 위로 튀어 오르는 속도. 0이면 발판 끝을 넘지 못해 뛰어내리지 않고 돌아선다."),
         field(access!(walk_stride_ratio), Move, BodyRatio, (0.0, 20.0, 0.001), "걸음 폭", "걸음 한 주기 동안 나아가는 거리. 걷기 그림의 발 디딤 간격(sprite.json walk.stepRatio × 한 주기 칸 수)에 맞춘 값이다.").locked(),
         field(access!(walk_cycle_seconds), Move, Seconds, (0.0, 20.0, 0.001), "걸음 주기", "걸음 한 주기의 길이. 걷기 그림의 한 주기 칸 수 / fps에 맞춘 값이다.").locked(),
         field(access!(run_stride_ratio), Move, BodyRatio, (0.0, 20.0, 0.001), "달리기 폭", "달리기 한 주기 동안 나아가는 거리. 달리기 그림의 발 디딤 간격에 맞춘 값이다.").locked(),
@@ -148,6 +154,7 @@ fn build() -> Vec<SimField> {
         field(access!(jump_clearance), Jump, Points, (0.0, 200.0, 1.0), "점프 여유 높이", "뛰어오를 때 착지할 발판보다 이만큼 더 높이 솟는다."),
         field(access!(gravity), Jump, Acceleration, (200.0, 6000.0, 50.0), "중력", "떨어질 때 빨라지는 정도."),
         field(access!(max_fall_speed), Jump, Speed, (100.0, 5000.0, 50.0), "최대 낙하 속도", "떨어지는 속도가 이보다 빨라지지 않는다."),
+        field(access!(spawn_drop_ratio), Jump, BodyRatio, (0.0, 10.0, 0.1), "나타나는 높이", "새로 온 펫이 화면 아래쪽 발판(바닥이나 Dock) 위 이 높이에서 나타나 떨어진다."),
         field(access!(rescue_margin), Jump, Points, (50.0, 3000.0, 50.0), "길 잃음 판정 거리", "가장 낮은 화면 아래로 이만큼 더 떨어지면 길을 잃은 것으로 보고 다시 떨어뜨린다."),
         field(access!(crouch_seconds), Jump, Seconds, (0.0, 20.0, 0.001), "웅크리는 시간", "뛰어오르기 전에 웅크리는 시간. 그림의 crouch 칸 수 / fps에 맞춘 값이다.").locked(),
         field(access!(land_seconds), Jump, Seconds, (0.0, 20.0, 0.001), "착지 시간", "착지한 뒤 움츠렸다 일어서는 시간. 그림의 land 칸 수 / fps에 맞춘 값이다.").locked(),
@@ -190,7 +197,7 @@ fn build() -> Vec<SimField> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pet::model::config::{HeadArea, SecondsRange, SocialConfig};
+    use crate::pet::model::config::{HeadArea, SecondsRange, SocialConfig, VisitConfig};
 
     /// SimConfig에 필드가 생기면 여기서 컴파일 오류가 난다. 새 필드를 build()에 더한 뒤 이 목록에도 더한다.
     #[test]
@@ -216,6 +223,7 @@ mod tests {
                 hop_trigger_ratio: _,
                 hop_height_ratio: _,
             },
+            visits: VisitConfig { min_population: _, max_population: _, interval: SecondsRange { min: _, max: _ } },
             gravity: _,
             max_fall_speed: _,
             walk_stride_ratio: _,
@@ -258,9 +266,10 @@ mod tests {
             poked_seconds: _,
             rescue_margin: _,
             initial_population: _,
+            spawn_drop_ratio: _,
         } = SimConfig::default();
         // 위에서 펼친 값의 개수(SecondsRange와 HeadArea는 안쪽 값마다 하나).
-        assert_eq!(fields().len(), 68);
+        assert_eq!(fields().len(), 73);
     }
 
     #[test]

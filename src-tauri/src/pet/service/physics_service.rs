@@ -3,7 +3,7 @@
 use rand::Rng;
 
 use crate::pet::model::config::SimConfig;
-use crate::pet::model::pet::{Behavior, Footing, Pet};
+use crate::pet::model::pet::{Behavior, Facing, Footing, Pet};
 use crate::pet::service::{behavior_service, lifecycle_service};
 use crate::pet::service::spacing_service::{self, Reservation};
 use crate::utils::geometry::Span;
@@ -37,6 +37,11 @@ pub fn step_in_colony(pet: &mut Pet, surfaces: &[Surface], monitors: &[MonitorAr
 }
 
 fn step_grounded(pet: &mut Pet, key: SurfaceKey, surfaces: &[Surface], config: &SimConfig, dt: f64, rng: &mut impl Rng, context: &MovementContext<'_>) {
+    if let Behavior::Leave { off_edge } = pet.behavior
+    {
+        step_leaving(pet, off_edge, key, surfaces, config, dt);
+        return;
+    }
     // 발판이 사라졌으면(창 닫힘, 다른 Space) 떨어진다.
     let surface = match surfaces.iter().find(|surface| surface.key == key)
     {
@@ -86,6 +91,15 @@ fn step_grounded(pet: &mut Pet, key: SurfaceKey, surfaces: &[Surface], config: &
     {
         behavior_service::rest(pet, config, rng);
     }
+    // 몸이 발판 밖으로 걸친 채(가장자리에 착지, 창이 밀려남) 쉬려 하면 먼저 몸이 다 올라설 때까지 안쪽으로 걷는다.
+    // 걷다가 막혀서 멈춘 경우는 제외한다. 다시 걸어도 같은 자리에서 막힌다.
+    if previous_behavior != pet.behavior
+        && !context.managed
+        && !matches!(previous_behavior, Behavior::Walk | Behavior::Run)
+        && matches!(pet.behavior, Behavior::Idle | Behavior::Fidget(_) | Behavior::Lounge(_))
+    {
+        step_back_on(pet, span, config);
+    }
     let speed = match pet.behavior
     {
         Behavior::Walk => lifecycle_service::walk_speed(config),
@@ -116,20 +130,91 @@ fn step_grounded(pet: &mut Pet, key: SurfaceKey, surfaces: &[Surface], config: &
                 return;
             }
         }
-        if span.contains(next_x)
+        // 몸 전체가 발판 위에 있는 범위 안에서 걷는다. 걸친 채 서 있었으면 안쪽으로 가는 것만 된다.
+        // 몸 앞쪽이 발판 끝에 닿으면 아래에 받아 줄 발판이 있을 때 가끔 뛰어내리고, 아니면 돌아선다.
+        let stand = lifecycle_service::standing_span(span, config);
+        if overhang(stand, next_x) <= overhang(stand, pet.x)
         {
             pet.x = next_x;
         }
-        else if !context.managed && has_footing_below(surfaces, key, next_x, surface.y) && rng.gen_bool(config.edge_drop_chance)
+        else if let Some(vx) = edge_hop_vx(pet, span, key, surfaces, speed, config).filter(|_| !context.managed && rng.gen_bool(config.edge_drop_chance))
         {
-            pet.x = next_x;
-            start_fall(pet, pet.facing.sign() * speed, -config.hop_speed);
+            start_fall(pet, vx, -config.hop_speed);
         }
         else
         {
             pet.facing = pet.facing.reversed();
-            pet.x = span.clamp(next_x);
+            if stand.contains(pet.x)
+            {
+                pet.x = stand.clamp(next_x);
+            }
         }
+    }
+}
+
+/// x가 몸 전체가 올라서는 범위(stand)에서 벗어난 거리. 범위 안이면 0이다.
+fn overhang(stand: Span, x: f64) -> f64 {
+    (x - stand.clamp(x)).abs()
+}
+
+/// 발판 밖으로 걸친 만큼 안쪽으로 걷게 한다. 몸이 다 올라서 있으면 그대로 둔다.
+fn step_back_on(pet: &mut Pet, span: Span, config: &SimConfig) {
+    let inside_x = lifecycle_service::standing_span(span, config).clamp(pet.x);
+    let distance = (pet.x - inside_x).abs();
+    let speed = lifecycle_service::walk_speed(config);
+    if distance > 0.0 && speed > 0.0
+    {
+        pet.facing = if inside_x < pet.x { Facing::Left } else { Facing::Right };
+        pet.behavior = Behavior::Walk;
+        pet.behavior_left = distance / speed;
+    }
+}
+
+/// 바라보는 쪽 발판 끝에서 뛰어내릴 때의 가로 속도. 튀어 올랐다가 이 높이로 돌아올 때 몸 전체가 발판 끝을 지나 있도록 정한다.
+/// 그보다 빨리 가고 있었으면 그 속도 그대로다. 끝 너머 아래에 받아 줄 발판이 없거나, 튀어 오르는 속도가 0이라 끝을 넘지 못하면 None이다.
+fn edge_hop_vx(pet: &Pet, span: Span, key: SurfaceKey, surfaces: &[Surface], speed: f64, config: &SimConfig) -> Option<f64> {
+    let sign = pet.facing.sign();
+    let edge = if sign > 0.0 { span.end } else { span.start };
+    let clear_x = edge + sign * config.body_size / 2.0;
+    let airtime = 2.0 * config.hop_speed / config.gravity;
+    if !(airtime > 0.0 && airtime.is_finite()) || !has_footing_below(surfaces, key, clear_x, pet.y)
+    {
+        return None;
+    }
+    Some(sign * speed.max((clear_x - pet.x).abs() / airtime))
+}
+
+/// 떠나는 펫이 바라보는 쪽으로 달린다. 다른 펫을 피하지 않고 지나친다.
+/// 발판 끝에 닿으면 그 너머 아래에 다른 발판이 있을 때 뛰어내리고, 없으면(화면 끝) 그 높이 그대로 화면 밖까지 달린다.
+fn step_leaving(pet: &mut Pet, off_edge: bool, key: SurfaceKey, surfaces: &[Surface], config: &SimConfig, dt: f64) {
+    let speed = lifecycle_service::run_speed(config);
+    let next_x = pet.x + pet.facing.sign() * speed * dt;
+    if off_edge
+    {
+        pet.x = next_x;
+        return;
+    }
+    let Some(surface) = surfaces.iter().find(|surface| surface.key == key) else {
+        start_fall(pet, pet.facing.sign() * speed, 0.0);
+        return;
+    };
+    let Some(span) = surface.span_at(pet.x) else {
+        start_fall(pet, pet.facing.sign() * speed, 0.0);
+        return;
+    };
+    pet.y = surface.y;
+    pet.x = next_x;
+    if span.contains(next_x)
+    {
+        return;
+    }
+    if has_footing_below(surfaces, key, next_x, surface.y)
+    {
+        start_fall(pet, pet.facing.sign() * speed, -config.hop_speed);
+    }
+    else
+    {
+        pet.behavior = Behavior::Leave { off_edge: true };
     }
 }
 
@@ -138,19 +223,25 @@ fn step_airborne(pet: &mut Pet, vx: f64, vy: f64, surfaces: &[Surface], monitors
     let next_vy = (vy + config.gravity * dt).min(config.max_fall_speed);
     let next_y = pet.y + next_vy * dt;
     let wanted_x = pet.x + vx * dt;
-    let next_x = spacing_service::limit_x(pet, wanted_x, next_y, context.peers, surfaces, context.reservations, config);
+    // 떠나는 펫은 다른 펫을 피하지 않는다.
+    let next_x = if pet.departing { wanted_x } else { spacing_service::limit_x(pet, wanted_x, next_y, context.peers, surfaces, context.reservations, config) };
     let vx = if next_x == wanted_x { vx } else { 0.0 };
 
     if next_vy > 0.0
     {
         if let Some(surface) = find_landing(surfaces, next_x, pet.y, next_y)
         {
-            if let Some(x) = spacing_service::empty_x(pet, surface, next_x, context.peers, context.reservations, config)
+            let landing_x = if pet.departing { Some(next_x) } else { spacing_service::empty_x(pet, surface, next_x, context.peers, context.reservations, config) };
+            if let Some(x) = landing_x
             {
                 pet.x = x;
                 pet.y = surface.y;
                 pet.footing = Footing::Grounded { surface: surface.key };
-                behavior_service::land(pet, config);
+                // 달려 나가다 뛰어내린 펫은 착지 동작 없이 계속 달린다.
+                if !matches!(pet.behavior, Behavior::Leave { .. })
+                {
+                    behavior_service::land(pet, config);
+                }
                 return;
             }
         }
@@ -159,7 +250,8 @@ fn step_airborne(pet: &mut Pet, vx: f64, vy: f64, surfaces: &[Surface], monitors
     pet.y = next_y;
     pet.footing = Footing::Airborne { vx, vy: next_vy };
 
-    if is_lost(pet, monitors, config)
+    // 떠나는 펫은 화면 밖으로 떨어져도 되돌리지 않는다. 무리가 화면을 벗어난 것으로 보고 뺀다.
+    if !pet.departing && is_lost(pet, monitors, config)
     {
         rescue(pet, monitors, rng);
     }
@@ -185,18 +277,18 @@ fn reachable_spans<'a>(pet: &'a Pet, surfaces: &'a [Surface], config: &'a SimCon
 /// 서 있는 자리에서 뛰어오를 만한 더 높은 발판 위의 착지점을 찾는다. 가장 가까운 곳을 고른다.
 /// 창은 옆에 있어야 한다(지금 x가 그 구간 밖). 바로 위의 창으로 뛰면 창 앞면을 뚫고 오르는 것처럼 보인다.
 /// Dock은 오버레이보다 앞에 그려져 펫이 그 뒤에 가려지므로, 바로 아래(Dock 뒤)에서 솟아올라도 된다.
-/// 착지점은 구간 끝에서 몸 절반만큼 안쪽이다.
+/// 착지점은 몸 전체가 올라서는 범위(구간 끝에서 몸 절반만큼 안쪽) 안이다.
 fn find_jump_target(pet: &Pet, surfaces: &[Surface], config: &SimConfig) -> Option<(f64, f64)> {
-    let margin = config.body_size / 2.0;
     reachable_spans(pet, surfaces, config)
         .filter_map(|(surface, span)| {
+            let stand = lifecycle_service::standing_span(span, config);
             if !span.contains(pet.x)
             {
-                Some((if span.end <= pet.x { span.end - margin } else { span.start + margin }, surface.y))
+                Some((if span.end <= pet.x { stand.end } else { stand.start }, surface.y))
             }
             else if surface.key == SurfaceKey::Dock
             {
-                Some((pet.x.clamp(span.start + margin, span.end - margin), surface.y))
+                Some((stand.clamp(pet.x), surface.y))
             }
             else
             {
@@ -209,10 +301,12 @@ fn find_jump_target(pet: &Pet, surfaces: &[Surface], config: &SimConfig) -> Opti
 
 /// 걷던 펫이 next_x로 가면 더 높은 발판 구간 아래로 들어서게 될 때, 그 구간에 들어서는 쪽 끝의 착지점을 반환한다.
 fn find_step_up(pet: &Pet, next_x: f64, surfaces: &[Surface], config: &SimConfig) -> Option<(f64, f64)> {
-    let margin = config.body_size / 2.0;
     reachable_spans(pet, surfaces, config)
         .find(|(_, span)| !span.contains(pet.x) && span.contains(next_x))
-        .map(|(surface, span)| (if next_x > pet.x { span.start + margin } else { span.end - margin }, surface.y))
+        .map(|(surface, span)| {
+            let stand = lifecycle_service::standing_span(span, config);
+            (if next_x > pet.x { stand.start } else { stand.end }, surface.y)
+        })
 }
 
 /// 가장자리 너머 x 아래(같은 높이 포함)에 다른 발판이 있는지 확인한다. 없으면 뛰어내리지 않고 돌아선다.
@@ -270,11 +364,70 @@ mod tests {
             behavior_left: 100.0,
             footing,
             curiosity_cooldown: 0.0,
+            departing: false,
         }
     }
 
     fn window_surface(id: u64, y: f64, span: Span) -> Surface {
         Surface { key: SurfaceKey::Window(id), y, spans: vec![span] }
+    }
+
+    fn ground_surface() -> Surface {
+        Surface { key: SurfaceKey::Ground(0), y: 725.0, spans: vec![Span::new(0.0, 1000.0)] }
+    }
+
+    fn leaving(mut pet: Pet) -> Pet {
+        pet.departing = true;
+        pet.behavior = Behavior::Leave { off_edge: false };
+        pet
+    }
+
+    #[test]
+    fn leaving_pet_jumps_off_a_window_and_keeps_running() {
+        let config = SimConfig::default();
+        let mut rng = StdRng::seed_from_u64(7);
+        let surfaces = [window_surface(9, 300.0, Span::new(100.0, 500.0)), ground_surface()];
+        let mut pet = leaving(pet_at(480.0, 300.0, Footing::Grounded { surface: SurfaceKey::Window(9) }));
+        let mut flew = false;
+        for _ in 0..120
+        {
+            step(&mut pet, &surfaces, &[monitor()], &config, DT, &mut rng);
+            flew |= pet.is_airborne();
+            if pet.footing == (Footing::Grounded { surface: SurfaceKey::Ground(0) })
+            {
+                break;
+            }
+        }
+        assert!(flew);
+        assert_eq!(pet.footing, Footing::Grounded { surface: SurfaceKey::Ground(0) });
+        // 착지 동작 없이 계속 달린다.
+        assert_eq!(pet.behavior, Behavior::Leave { off_edge: false });
+        assert!(pet.x > 500.0);
+    }
+
+    #[test]
+    fn leaving_pet_runs_past_the_screen_edge_at_the_same_height() {
+        let config = SimConfig::default();
+        let mut rng = StdRng::seed_from_u64(7);
+        let surfaces = [ground_surface()];
+        let mut pet = leaving(pet_at(990.0, 725.0, Footing::Grounded { surface: SurfaceKey::Ground(0) }));
+        for _ in 0..30
+        {
+            step(&mut pet, &surfaces, &[monitor()], &config, DT, &mut rng);
+        }
+        assert_eq!(pet.behavior, Behavior::Leave { off_edge: true });
+        assert!(pet.is_grounded());
+        assert_eq!(pet.y, 725.0);
+        assert!(pet.x > 1000.0 + config.body_size / 2.0);
+    }
+
+    #[test]
+    fn leaving_pet_is_not_rescued_when_it_falls_off_screen() {
+        let config = SimConfig::default();
+        let mut rng = StdRng::seed_from_u64(7);
+        let mut pet = leaving(pet_at(200.0, 1500.0, Footing::Airborne { vx: 0.0, vy: 0.0 }));
+        step(&mut pet, &[], &[monitor()], &config, DT, &mut rng);
+        assert!(pet.y > 1500.0);
     }
 
     #[test]
@@ -400,6 +553,97 @@ mod tests {
         }
         assert!(left_window);
         assert_eq!(pet.y, 725.0);
+    }
+
+    #[test]
+    fn walking_pet_turns_back_before_its_body_hangs_over_the_edge() {
+        let config = SimConfig { edge_drop_chance: 0.0, ..SimConfig::default() };
+        let mut rng = StdRng::seed_from_u64(3);
+        let span = Span::new(100.0, 500.0);
+        let surfaces = [window_surface(9, 300.0, span), ground_surface()];
+        let mut pet = pet_at(450.0, 300.0, Footing::Grounded { surface: SurfaceKey::Window(9) });
+        pet.behavior = Behavior::Walk;
+        let half = config.body_size / 2.0;
+        let mut turned = 0;
+        let mut facing = pet.facing;
+        for _ in 0..1500
+        {
+            step(&mut pet, &surfaces, &[monitor()], &config, DT, &mut rng);
+            assert_eq!(pet.footing, Footing::Grounded { surface: SurfaceKey::Window(9) });
+            assert!(pet.x - half >= span.start - 1e-9 && pet.x + half <= span.end + 1e-9, "몸이 발판 밖으로 걸쳤다: x={}", pet.x);
+            if pet.facing != facing
+            {
+                turned += 1;
+                facing = pet.facing;
+            }
+        }
+        // 양쪽 끝에서 한 번씩 돌아섰다.
+        assert!(turned >= 2, "{}", turned);
+    }
+
+    #[test]
+    fn pet_hops_off_where_its_body_meets_the_edge_and_clears_the_platform() {
+        let config = SimConfig { edge_drop_chance: 1.0, ..SimConfig::default() };
+        let mut rng = StdRng::seed_from_u64(3);
+        let surfaces = [window_surface(9, 300.0, Span::new(100.0, 500.0)), ground_surface()];
+        let mut pet = pet_at(455.0, 300.0, Footing::Grounded { surface: SurfaceKey::Window(9) });
+        pet.behavior = Behavior::Walk;
+        let half = config.body_size / 2.0;
+        let mut launch_x = None;
+        for _ in 0..240
+        {
+            step(&mut pet, &surfaces, &[monitor()], &config, DT, &mut rng);
+            if launch_x.is_none() && pet.is_airborne()
+            {
+                launch_x = Some(pet.x);
+            }
+            if pet.footing == (Footing::Grounded { surface: SurfaceKey::Ground(0) })
+            {
+                break;
+            }
+        }
+        let launch_x = launch_x.expect("뛰어내리지 않았다");
+        assert!(launch_x <= 500.0 - half + 1e-9, "몸 앞쪽이 끝에 닿기 전에 뛰어야 한다: {}", launch_x);
+        // 창 위로 다시 내려앉지 않고 몸이 창 끝을 다 지나 바닥에 닿는다.
+        assert_eq!(pet.footing, Footing::Grounded { surface: SurfaceKey::Ground(0) });
+        assert!(pet.x - half >= 500.0, "{}", pet.x);
+    }
+
+    #[test]
+    fn pet_does_not_hop_off_when_it_cannot_bounce() {
+        let config = SimConfig { edge_drop_chance: 1.0, hop_speed: 0.0, ..SimConfig::default() };
+        let mut rng = StdRng::seed_from_u64(3);
+        let surfaces = [window_surface(9, 300.0, Span::new(100.0, 500.0)), ground_surface()];
+        let mut pet = pet_at(455.0, 300.0, Footing::Grounded { surface: SurfaceKey::Window(9) });
+        pet.behavior = Behavior::Walk;
+        for _ in 0..120
+        {
+            step(&mut pet, &surfaces, &[monitor()], &config, DT, &mut rng);
+            assert_eq!(pet.footing, Footing::Grounded { surface: SurfaceKey::Window(9) });
+        }
+        assert_eq!(pet.facing, Facing::Left);
+    }
+
+    #[test]
+    fn pet_that_lands_hanging_over_an_edge_steps_back_on() {
+        let config = SimConfig::default();
+        let mut rng = StdRng::seed_from_u64(3);
+        let surfaces = [window_surface(9, 300.0, Span::new(100.0, 500.0))];
+        let mut pet = pet_at(490.0, 200.0, Footing::Airborne { vx: 0.0, vy: 0.0 });
+        let mut landed_at = None;
+        for _ in 0..300
+        {
+            step(&mut pet, &surfaces, &[monitor()], &config, DT, &mut rng);
+            if landed_at.is_none() && pet.is_grounded()
+            {
+                landed_at = Some(pet.x);
+            }
+        }
+        // 착지할 때는 제자리에 내려앉고, 그 뒤에 걸어서 올라선다.
+        assert_eq!(landed_at, Some(490.0));
+        assert_eq!(pet.footing, Footing::Grounded { surface: SurfaceKey::Window(9) });
+        let limit = 500.0 - config.body_size / 2.0 + lifecycle_service::walk_speed(&config) * DT;
+        assert!(pet.x <= limit + 1e-9, "x={}", pet.x);
     }
 
     fn ground() -> Surface {

@@ -2,7 +2,7 @@
 
 export type FieldGroup = "start" | "body" | "move" | "rest" | "jump" | "mouse" | "social";
 
-export type FieldUnit = "percent" | "seconds" | "points" | "bodyRatio" | "speed" | "acceleration" | "times" | "pets";
+export type FieldUnit = "percent" | "seconds" | "minutes" | "points" | "bodyRatio" | "speed" | "acceleration" | "times" | "pets";
 
 export interface FieldView {
     key: string;

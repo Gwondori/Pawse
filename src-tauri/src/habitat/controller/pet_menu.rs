@@ -1,0 +1,51 @@
+//! 펫을 오른쪽 클릭하면 띄우는 메뉴.
+//!
+//! 오버레이는 커서가 펫 위에 있을 때만 마우스 입력을 받으므로, 오버레이의 오른쪽 클릭은 곧 펫 위의 클릭이다.
+//! 어느 펫인지는 프런트엔드 좌표 대신 루프가 읽어 둔 커서 위치로 찾는다(모니터 배율 변환이 필요 없다).
+
+use std::sync::Arc;
+
+use tauri::menu::{Menu, MenuItem};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
+
+use crate::habitat::HabitatState;
+
+/// 돌려보내기 항목 ID 접두어. 뒤에 펫 ID가 붙는다. 메뉴 이벤트는 트레이 메뉴와 함께 들어오므로 이것으로 가린다.
+const SEND_AWAY_PREFIX: &str = "pet-send-away:";
+
+/// 커서 아래 펫의 메뉴를 띄운다. 펫이 없으면(그사이 지나갔으면) 아무것도 하지 않는다.
+/// 메뉴가 열려 있는 동안 루프가 멈추지 않도록 무리 잠금은 메뉴를 띄우기 전에 푼다.
+#[tauri::command]
+pub async fn open_pet_menu(window: WebviewWindow, state: State<'_, Arc<HabitatState>>) -> Result<(), String> {
+    let (id, can_send_away) = {
+        let colony = state.colony();
+        let Some(id) = colony.pet_under_cursor() else {
+            return Ok(());
+        };
+        (id, colony.present_count() > 1)
+    };
+    let app = window.app_handle();
+    let send_away = MenuItem::with_id(app, format!("{}{}", SEND_AWAY_PREFIX, id), "돌려보내기", can_send_away, None::<&str>).map_err(|error| error.to_string())?;
+    let menu = Menu::with_items(app, &[&send_away]).map_err(|error| error.to_string())?;
+    window.popup_menu(&menu).map_err(|error| {
+        log::warn!("펫 메뉴를 띄우지 못했다: {}", error);
+        error.to_string()
+    })
+}
+
+/// 펫 메뉴의 항목을 처리하는 핸들러를 설치한다.
+pub fn install(app: &AppHandle, state: Arc<HabitatState>) {
+    app.on_menu_event(move |_app, event| {
+        let Some(id) = event.id().as_ref().strip_prefix(SEND_AWAY_PREFIX).and_then(|id| id.parse::<u64>().ok()) else {
+            return;
+        };
+        if state.colony().send_away(id)
+        {
+            log::info!("펫 {} 를 돌려보낸다.", id);
+        }
+        else
+        {
+            log::info!("펫 {} 는 마지막 한 마리이거나 이미 떠나는 중이라 돌려보내지 않았다.", id);
+        }
+    });
+}

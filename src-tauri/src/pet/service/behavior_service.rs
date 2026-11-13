@@ -1,4 +1,4 @@
-//! 발판 위 행동(대기/걷기/달리기/잔동작/앉거나 눕기/쓰다듬기/찔림/웅크리기/착지) 상태 머신.
+//! 발판 위 행동(대기/걷기/달리기/잔동작/앉거나 눕기/쓰다듬기/찔림/웅크리기/착지/떠나기) 상태 머신.
 
 use rand::Rng;
 
@@ -101,6 +101,21 @@ pub fn sniff_at(pet: &mut Pet, cursor_x: f64, config: &SimConfig) {
     pet.curiosity_cooldown = config.sniff_cooldown;
 }
 
+/// 앉거나 누운 펫을 일어나게 한다. 앉거나 누워 있지 않으면 아무것도 하지 않는다.
+pub fn get_up(pet: &mut Pet, config: &SimConfig) {
+    if let Behavior::Lounge(kind) = pet.behavior
+    {
+        start_outro(pet, Outro::Lounge(kind), config);
+    }
+}
+
+/// 돌려보낸 펫이 facing 쪽 화면 끝으로 달려 나가기 시작한다. 시간으로 끝나지 않고 화면을 벗어날 때까지 이어간다.
+pub fn leave(pet: &mut Pet, facing: Facing) {
+    pet.facing = facing;
+    pet.behavior = Behavior::Leave { off_edge: false };
+    pet.behavior_left = 0.0;
+}
+
 /// 착지한다. 움츠렸다가 일어선 뒤 잠깐 서 있는다.
 pub fn land(pet: &mut Pet, config: &SimConfig) {
     pet.behavior = Behavior::Land;
@@ -184,6 +199,7 @@ mod tests {
             behavior_left: 0.0,
             footing: Footing::Grounded { surface: SurfaceKey::Ground(0) },
             curiosity_cooldown: 0.0,
+            departing: false,
         }
     }
 

@@ -95,7 +95,7 @@ fn crosses_body(pet: &Pet, other: &Pet, next_x: f64, next_y: f64, surfaces: &[Su
 pub fn limit_x(pet: &Pet, next_x: f64, next_y: f64, peers: &[Pet], surfaces: &[Surface], reservations: &[Reservation], config: &SimConfig) -> f64 {
     let mut limited = next_x;
     let right = next_x > pet.x;
-    for other in peers.iter().filter(|other| other.id != pet.id && !other.is_held())
+    for other in peers.iter().filter(|other| other.id != pet.id && !other.is_held() && !other.departing)
     {
         if !crosses_body(pet, other, next_x, next_y, surfaces, config)
         {
@@ -135,7 +135,7 @@ pub fn empty_x(pet: &Pet, surface: &Surface, preferred: f64, peers: &[Pet], rese
     let mut placed = pet.clone();
     placed.y = surface.y;
     placed.footing = Footing::Grounded { surface: surface.key };
-    let neighbors: Vec<_> = peers.iter().filter(|other| other.id != pet.id && !other.is_held() && overlaps_height(&placed, other, surface.y, std::slice::from_ref(surface), config)).collect();
+    let neighbors: Vec<_> = peers.iter().filter(|other| other.id != pet.id && !other.is_held() && !other.departing && overlaps_height(&placed, other, surface.y, std::slice::from_ref(surface), config)).collect();
     let mut candidates = vec![preferred];
     for other in &neighbors
     {

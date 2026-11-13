@@ -4,6 +4,7 @@ import type { FieldUnit, FieldView } from "../../types/settings";
 const UNIT_SUFFIX: Record<FieldUnit, string> = {
     percent: "%",
     seconds: "초",
+    minutes: "분",
     points: "pt",
     bodyRatio: "× 몸폭",
     speed: "pt/초",
@@ -14,13 +15,22 @@ const UNIT_SUFFIX: Record<FieldUnit, string> = {
 
 // 백분율은 0~1 값을 100배해 보여 준다.
 const PERCENT_SCALE = 100;
+// 분 단위 값은 초로 저장하고 분으로 보여 준다.
+const MINUTE_SCALE = 1 / 60;
 
 export function unitSuffix(unit: FieldUnit): string {
     return UNIT_SUFFIX[unit];
 }
 
 function scaleOf(unit: FieldUnit): number {
-    return unit === "percent" ? PERCENT_SCALE : 1;
+    switch (unit) {
+        case "percent":
+            return PERCENT_SCALE;
+        case "minutes":
+            return MINUTE_SCALE;
+        default:
+            return 1;
+    }
 }
 
 /** step의 소수 자릿수. 1e-7 같은 지수 표기도 센다. */
