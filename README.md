@@ -1,6 +1,6 @@
 # pawse
 
-현재 버전은 **0.3.0**입니다. [릴리스 노트](docs/release-notes/v0.3.0.md)에 설정 창과 다운로드 안내가 있습니다.
+현재 버전은 **0.4.0**입니다. [릴리스 노트](docs/release-notes/v0.4.0.md)에 펫이 오가는 방법과 다운로드 안내가 있습니다.
 
 ![A puppy walking along the top edge of a window](docs/Running.png)
 
