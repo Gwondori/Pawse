@@ -37,7 +37,7 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 | `src/lib/overlay/` | 보간, 스프라이트 설정 해석, 그리기, 에셋이 없을 때 쓰는 대체 그림 |
 | `src/types/overlay.ts` | 스냅샷 타입. `src-tauri/src/habitat/model/dto.rs`와 맞춰야 한다 |
 | `public/sprites/` | 앱이 읽는 그림. `sprite.json`이 자세와 그림을 잇는다 |
-| `assets/sprites/rabit/` | 토끼 원본 시트. 빌드에 들어가지 않는다 |
+| `assets/sprites/rabbit/` | 토끼 원본 시트. 빌드에 들어가지 않는다 |
 | `assets/sprites/models/` | 강아지 모델 원화(누렁이, 말티즈). 시트를 만들 때 기준으로 쓴다. 빌드에 들어가지 않는다 |
 | `scripts/sprites/clean_sheets.py` | 원본 시트를 앱용으로 정리한다 |
 | `scripts/icons/make_app_icon.py` | 대기 자세 첫 칸으로 앱 아이콘 원본을 만든다 |
@@ -119,7 +119,7 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
   - 크로마키 초록이 귀·다리·꼬리 사이에 남는다 → 지운다. sleep의 zzz(연한 초록)는 일부러 남긴다.
   - 발이 바닥 아래로 파묻히거나(데굴 최대 25px) 뜬다 → 발 기준선에 맞춘다.
   - 점프가 칸 안에서 뒤로 114px 밀린다 → 제자리로 옮긴다.
-- 정리 결과는 `public/sprites/rabit/`에 같은 폴더 구조로 생긴다. 함께 생기는 `sheets.json`에 시트마다 칸 크기·발 위치(anchor)·fps가,
+- 정리 결과는 `public/sprites/rabbit/`에 같은 폴더 구조로 생긴다. 함께 생기는 `sheets.json`에 시트마다 칸 크기·발 위치(anchor)·fps가,
   칸마다 옮긴 거리(dx, dy)·상태(ground/air/held)·발 기준선에서 뜬 높이(lift)가 적힌다.
 - 시트를 앱에 쓰려면 `sprite.json`의 `sheets`에 url과 칸 크기·발 위치를 `sheets.json`에서 그대로 옮겨 적는다.
   `npm test`가 적은 칸 크기와 실제 PNG 크기가 맞는지 검사한다. 공중 칸을 쓸 때는 `anchorY`를 (시트의 anchorY − 그 칸의 lift)로 적는다.
@@ -291,6 +291,11 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 
 ## 현재 상태
 
+- 토끼 그림 폴더 이름의 오타를 고쳤다(사용자 요청, 2026-11-14): `rabit` → `rabbit`. 원본 `assets/sprites/rabbit/`과 앱용 `public/sprites/rabbit/` 둘 다다.
+  원본은 옮기지 않는다는 규칙의 예외로 사용자가 허락했다. 폴더 이름만 `git mv`로 바꿨고 파일 내용은 그대로다(바꾸기 전후 해시가 같다).
+  `sprite.json`의 시트 경로 13개, `sheets.json`의 설명, `clean_sheets.py`의 기본 경로, README와 문서의 경로를 고쳤다.
+  `~/.pyenv/shims/python3 scripts/sprites/clean_sheets.py --out <임시 폴더>`로 다시 만든 결과가 `public/sprites/rabbit/`과 바이트까지 같은 것을 확인했다.
+  타입 검사와 프런트엔드 테스트는 통과했다. 바꾼 경로로 그림을 읽는 것은 실제 앱에서 아직 보지 못했다.
 - v0.4.0 배포 완료(2026-11-13): 돌려보내기(펫 오른쪽 클릭 메뉴, 트레이 "토끼 한 마리 돌려보내기"), 화면 아래쪽에서 나타나기, 켜 둔 동안 저절로 오가기,
   발판 끝에서 몸이 걸치지 않게 하기를 담았다. 기능 커밋 `b7f8b56`, 릴리스 커밋 `e214d77`을 푸시하고 그 커밋에서 macOS DMG와 Windows NSIS 설치 파일을 빌드해
   [Gitea 릴리스](https://git.gwondori.org/Public/Pawse/releases/tag/v0.4.0)에 설치 파일 2개와 `.sha256` 2개, `docs/release-notes/v0.4.0.md` 본문을 올렸다.

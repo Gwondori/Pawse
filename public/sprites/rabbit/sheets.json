@@ -1,6 +1,6 @@
 {
   "generatedBy": "scripts/sprites/clean_sheets.py",
-  "about": "Cleaned rabbit sheets. Originals: assets/sprites/rabit/. Each frame lists the whole-pixel shift applied to it (dx, dy), whether it is on the ground, in the air or held, and how far its lowest body point is above the feet line (lift, px, in this cell).",
+  "about": "Cleaned rabbit sheets. Originals: assets/sprites/rabbit/. Each frame lists the whole-pixel shift applied to it (dx, dy), whether it is on the ground, in the air or held, and how far its lowest body point is above the feet line (lift, px, in this cell).",
   "sheets": {
     "idle/ear-clean-idle-2246": {
       "url": "idle/ear-clean-idle-2246-spritesheet.png",

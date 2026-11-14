@@ -65,7 +65,7 @@ picked up with the mouse.
 Pets are drawn from PNG sprite sheets in `public/sprites/`; the current sheets
 are a rabbit. Swapping the animal means replacing those files, as described in
 [docs/sprite-contract.md](docs/sprite-contract.md). The rabbit's original sheets
-are kept in `assets/sprites/rabit/`, outside the build, and
+are kept in `assets/sprites/rabbit/`, outside the build, and
 `python3 scripts/sprites/clean_sheets.py` turns them into the sheets the app
 reads (it needs numpy, scipy and Pillow). Reference drawings for two dogs that
 are coming next (a nureongi and a Maltese) are in `assets/sprites/models/`, and

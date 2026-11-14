@@ -65,8 +65,8 @@ v0.2.0의 펫끼리 상호작용은 기존 토끼 시트와 같은 계약을 사
 
 ## 지금 들어 있는 토끼
 
-- 원본: `assets/sprites/rabit/` (생성기가 만든 시트와 zip). 빌드에 들어가지 않는다.
-- 앱이 읽는 시트: `public/sprites/rabit/`. `python3 scripts/sprites/clean_sheets.py`가 원본에서 만든다.
+- 원본: `assets/sprites/rabbit/` (생성기가 만든 시트와 zip). 빌드에 들어가지 않는다.
+- 앱이 읽는 시트: `public/sprites/rabbit/`. `python3 scripts/sprites/clean_sheets.py`가 원본에서 만든다.
   초록 배경 잔여물 제거, 0번 칸 색으로 맞추기, 발 기준선 정렬, 여백 잘라내기를 하고 결과를 스스로 검증한다.
   시트마다의 칸 크기와 발 위치, 칸마다 옮긴 거리는 함께 만들어지는 `sheets.json`에 있다. `sprite.json`의 시트 값은 여기서 옮겨 적는다.
 - 그림은 왼쪽을 바라본다. 서 있는 자세의 몸 가로폭(꼬리 포함)은 162px이다.
