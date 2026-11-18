@@ -26,6 +26,9 @@ pub enum Behavior {
     /// 돌려보내져 화면 끝으로 달려 나간다. 다른 펫을 피하지 않고, 발판 끝에서 아래 발판이 있으면 뛰어내린다.
     /// off_edge는 아래 발판이 없는 화면 끝을 넘어선 뒤다. 이때는 발판 없이 그 높이로 화면 밖까지 달린다.
     Leave { off_edge: bool },
+    /// 저절로 놀러 와서 화면 밖에서 바닥 높이로 걸어 들어온다. 발판 밖에서도 그 높이로 걷고 다른 펫을 피하지 않는다.
+    /// 몸 전체가 발판 위에 올라서면 보통 걷기로 바뀐다.
+    Enter,
 }
 
 /// 뛰어오르는 순간의 속도(point/s). vy가 음수면 위로 향한다.
@@ -141,5 +144,10 @@ impl Pet {
 
     pub fn is_held(&self) -> bool {
         matches!(self.footing, Footing::Held { .. })
+    }
+
+    /// 화면을 드나드는 중이다(떠나는 중이거나 걸어 들어오는 중). 이때는 마우스와 다른 펫과의 상호작용에서 빠진다.
+    pub fn is_passing(&self) -> bool {
+        self.departing || self.behavior == Behavior::Enter
     }
 }

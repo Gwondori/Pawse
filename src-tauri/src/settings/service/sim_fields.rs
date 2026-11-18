@@ -14,9 +14,10 @@ type Access = (&'static str, Getter, Setter);
 pub const GROUP_ORDER: [FieldGroup; 7] = [FieldGroup::Start, FieldGroup::Body, FieldGroup::Move, FieldGroup::Rest, FieldGroup::Jump, FieldGroup::Mouse, FieldGroup::Social];
 
 /// 앞의 값이 뒤의 값보다 클 수 없는 짝.
-pub const ORDERED_PAIRS: [(&str, &str); 10] = [
+pub const ORDERED_PAIRS: [(&str, &str); 11] = [
     ("visits.min_population", "visits.max_population"),
     ("visits.interval.min", "visits.interval.max"),
+    ("founder_interval.min", "founder_interval.max"),
     ("idle_time.min", "idle_time.max"),
     ("walk_time.min", "walk_time.max"),
     ("run_time.min", "run_time.max"),
@@ -154,7 +155,10 @@ fn build() -> Vec<SimField> {
         field(access!(jump_clearance), Jump, Points, (0.0, 200.0, 1.0), "점프 여유 높이", "뛰어오를 때 착지할 발판보다 이만큼 더 높이 솟는다."),
         field(access!(gravity), Jump, Acceleration, (200.0, 6000.0, 50.0), "중력", "떨어질 때 빨라지는 정도."),
         field(access!(max_fall_speed), Jump, Speed, (100.0, 5000.0, 50.0), "최대 낙하 속도", "떨어지는 속도가 이보다 빨라지지 않는다."),
-        field(access!(spawn_drop_ratio), Jump, BodyRatio, (0.0, 10.0, 0.1), "나타나는 높이", "새로 온 펫이 화면 아래쪽 발판(바닥이나 Dock) 위 이 높이에서 나타나 떨어진다."),
+        field(access!(spawn_drop_ratio), Jump, BodyRatio, (0.0, 10.0, 0.1), "나타나는 높이", "트레이로 데려온 펫이 화면 아래쪽 발판(바닥이나 Dock) 위 이 높이에서 나타나 떨어진다. 앱을 켤 때와 저절로 놀러 올 때는 화면 옆이나 위에서 들어온다."),
+        field(access!(founder_interval.min), Jump, Seconds, (0.0, 30.0, 0.5), "처음 펫이 나타나는 간격(최소)", "앱을 켤 때 데려오는 펫이 여럿이면 첫 펫 뒤로 이 간격을 두고 한 마리씩 들어온다. 최소와 최대 사이에서 무작위로 고른다. 최대가 0이면 들어오지 않고 한꺼번에 바닥 위에서 떨어진다."),
+        field(access!(founder_interval.max), Jump, Seconds, (0.0, 30.0, 0.5), "처음 펫이 나타나는 간격(최대)", "앱을 켤 때 데려오는 펫이 여럿이면 첫 펫 뒤로 이 간격을 두고 한 마리씩 들어온다. 최소와 최대 사이에서 무작위로 고른다. 최대가 0이면 들어오지 않고 한꺼번에 바닥 위에서 떨어진다."),
+        field(access!(leap_in_rise_ratio), Jump, BodyRatio, (0.0, 5.0, 0.05), "뛰어 들어올 때 솟는 높이", "화면 옆에서 화면 끝 가까운 창이나 Dock으로 뛰어 들어올 때 착지점보다 이만큼 높이 솟는다. 0이면 뛰어 들어오지 않는다."),
         field(access!(rescue_margin), Jump, Points, (50.0, 3000.0, 50.0), "길 잃음 판정 거리", "가장 낮은 화면 아래로 이만큼 더 떨어지면 길을 잃은 것으로 보고 다시 떨어뜨린다."),
         field(access!(crouch_seconds), Jump, Seconds, (0.0, 20.0, 0.001), "웅크리는 시간", "뛰어오르기 전에 웅크리는 시간. 그림의 crouch 칸 수 / fps에 맞춘 값이다.").locked(),
         field(access!(land_seconds), Jump, Seconds, (0.0, 20.0, 0.001), "착지 시간", "착지한 뒤 움츠렸다 일어서는 시간. 그림의 land 칸 수 / fps에 맞춘 값이다.").locked(),
@@ -266,10 +270,12 @@ mod tests {
             poked_seconds: _,
             rescue_margin: _,
             initial_population: _,
+            founder_interval: SecondsRange { min: _, max: _ },
+            leap_in_rise_ratio: _,
             spawn_drop_ratio: _,
         } = SimConfig::default();
         // 위에서 펼친 값의 개수(SecondsRange와 HeadArea는 안쪽 값마다 하나).
-        assert_eq!(fields().len(), 73);
+        assert_eq!(fields().len(), 76);
     }
 
     #[test]

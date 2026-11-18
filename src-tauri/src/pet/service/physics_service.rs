@@ -42,6 +42,11 @@ fn step_grounded(pet: &mut Pet, key: SurfaceKey, surfaces: &[Surface], config: &
         step_leaving(pet, off_edge, key, surfaces, config, dt);
         return;
     }
+    if pet.behavior == Behavior::Enter
+    {
+        step_entering(pet, key, surfaces, config, dt, rng);
+        return;
+    }
     // 발판이 사라졌으면(창 닫힘, 다른 Space) 떨어진다.
     let surface = match surfaces.iter().find(|surface| surface.key == key)
     {
@@ -218,20 +223,35 @@ fn step_leaving(pet: &mut Pet, off_edge: bool, key: SurfaceKey, surfaces: &[Surf
     }
 }
 
+/// 놀러 온 펫이 바라보는 쪽으로 걸어 들어온다. 화면 밖(발판 밖)에서도 발판 높이 그대로 걷고, 다른 펫을 피하지 않는다.
+/// 몸 전체가 발판 위에 올라서면 보통 걷기로 바뀐다. 그 사이 발판이 사라지면(모니터 변경) 떨어지고, 화면 밖이면 길 잃은 펫으로 되돌린다.
+fn step_entering(pet: &mut Pet, key: SurfaceKey, surfaces: &[Surface], config: &SimConfig, dt: f64, rng: &mut impl Rng) {
+    let Some(surface) = surfaces.iter().find(|surface| surface.key == key) else {
+        start_fall(pet, 0.0, 0.0);
+        return;
+    };
+    pet.y = surface.y;
+    pet.x += pet.facing.sign() * lifecycle_service::walk_speed(config) * dt;
+    if surface.spans.iter().any(|span| lifecycle_service::standing_span(*span, config).contains(pet.x))
+    {
+        behavior_service::walk(pet, config, rng);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn step_airborne(pet: &mut Pet, vx: f64, vy: f64, surfaces: &[Surface], monitors: &[MonitorArea], config: &SimConfig, dt: f64, rng: &mut impl Rng, context: &MovementContext<'_>) {
     let next_vy = (vy + config.gravity * dt).min(config.max_fall_speed);
     let next_y = pet.y + next_vy * dt;
     let wanted_x = pet.x + vx * dt;
-    // 떠나는 펫은 다른 펫을 피하지 않는다.
-    let next_x = if pet.departing { wanted_x } else { spacing_service::limit_x(pet, wanted_x, next_y, context.peers, surfaces, context.reservations, config) };
+    // 드나드는 펫(떠나는 중, 뛰어 들어오는 중)은 다른 펫을 피하지 않는다.
+    let next_x = if pet.is_passing() { wanted_x } else { spacing_service::limit_x(pet, wanted_x, next_y, context.peers, surfaces, context.reservations, config) };
     let vx = if next_x == wanted_x { vx } else { 0.0 };
 
     if next_vy > 0.0
     {
         if let Some(surface) = find_landing(surfaces, next_x, pet.y, next_y)
         {
-            let landing_x = if pet.departing { Some(next_x) } else { spacing_service::empty_x(pet, surface, next_x, context.peers, context.reservations, config) };
+            let landing_x = if pet.is_passing() { Some(next_x) } else { spacing_service::empty_x(pet, surface, next_x, context.peers, context.reservations, config) };
             if let Some(x) = landing_x
             {
                 pet.x = x;
@@ -646,6 +666,36 @@ mod tests {
         assert!(pet.x <= limit + 1e-9, "x={}", pet.x);
     }
 
+    #[test]
+    fn an_entering_pet_walks_in_at_ground_height_and_then_walks_on() {
+        let config = SimConfig::default();
+        let mut rng = StdRng::seed_from_u64(3);
+        let half = config.body_size / 2.0;
+        let surfaces = [ground_surface()];
+        let mut pet = pet_at(-half, 725.0, Footing::Grounded { surface: SurfaceKey::Ground(0) });
+        pet.behavior = Behavior::Enter;
+        let step_x = lifecycle_service::walk_speed(&config) * DT;
+        let mut entered_at = None;
+        for _ in 0..600
+        {
+            let before = pet.x;
+            step(&mut pet, &surfaces, &[monitor()], &config, DT, &mut rng);
+            assert_eq!(pet.footing, Footing::Grounded { surface: SurfaceKey::Ground(0) });
+            assert_eq!(pet.y, 725.0);
+            if pet.behavior != Behavior::Enter
+            {
+                entered_at = Some(pet.x);
+                break;
+            }
+            assert!((pet.x - before - step_x).abs() < 1e-9, "걸어 들어오는 동안은 한 방향으로 걷는다");
+        }
+        // 몸 전체가 바닥에 올라선 순간 보통 걷기로 바뀐다.
+        let x = entered_at.expect("걸어 들어오지 못했다");
+        assert!(x >= half && x < half + step_x + 1e-9, "x={}", x);
+        assert_eq!(pet.behavior, Behavior::Walk);
+        assert_eq!(pet.facing, Facing::Right);
+    }
+
     fn ground() -> Surface {
         Surface { key: SurfaceKey::Ground(0), y: 725.0, spans: vec![Span::new(0.0, 1000.0)] }
     }
@@ -760,6 +810,52 @@ mod tests {
         assert!(rose);
         assert_eq!(pet.footing, Footing::Grounded { surface: SurfaceKey::Window(1) });
         assert!((pet.x - target_x).abs() < 5.0, "x={} target={}", pet.x, target_x);
+        assert_eq!(pet.behavior, Behavior::Land);
+    }
+
+    #[test]
+    fn a_pet_leaping_in_from_beside_the_screen_lands_on_its_target() {
+        let config = SimConfig::default();
+        let mut rng = StdRng::seed_from_u64(3);
+        let surfaces = [ground(), window_surface(1, 300.0, Span::new(850.0, 990.0))];
+        let target_x = 990.0 - config.body_size / 2.0;
+        let entrance = lifecycle_service::Entrance::Leap { x: 1000.0 + config.body_size / 2.0, target_x, target_y: 300.0 };
+        let mut pet = lifecycle_service::spawn_entering(1, entrance, &config, &mut rng);
+        let mut rose = false;
+        for _ in 0..120
+        {
+            step(&mut pet, &surfaces, &[monitor()], &config, DT, &mut rng);
+            rose |= matches!(pet.footing, Footing::Airborne { vy, .. } if vy < 0.0);
+            if pet.is_grounded()
+            {
+                break;
+            }
+        }
+        assert!(rose);
+        assert_eq!(pet.footing, Footing::Grounded { surface: SurfaceKey::Window(1) });
+        assert!((pet.x - target_x).abs() < 5.0, "x={} target={}", pet.x, target_x);
+        // 내려앉으면 보통 펫이 된다.
+        assert_eq!(pet.behavior, Behavior::Land);
+        assert!(!pet.is_passing());
+    }
+
+    #[test]
+    fn a_pet_hiding_behind_the_dock_pops_up_onto_it() {
+        let config = SimConfig::default();
+        let mut rng = StdRng::seed_from_u64(3);
+        let surfaces = [ground(), dock(Span::new(300.0, 700.0))];
+        let entrance = lifecycle_service::Entrance::DockPop { surface: SurfaceKey::Ground(0), x: 500.0, y: 725.0, dock_y: 660.0 };
+        let mut pet = lifecycle_service::spawn_entering(1, entrance, &config, &mut rng);
+        for _ in 0..240
+        {
+            step(&mut pet, &surfaces, &[monitor()], &config, DT, &mut rng);
+            if pet.footing == (Footing::Grounded { surface: SurfaceKey::Dock })
+            {
+                break;
+            }
+        }
+        assert_eq!(pet.footing, Footing::Grounded { surface: SurfaceKey::Dock });
+        assert!((pet.x - 500.0).abs() < 1.0, "{}", pet.x);
         assert_eq!(pet.behavior, Behavior::Land);
     }
 

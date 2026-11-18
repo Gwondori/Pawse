@@ -26,12 +26,17 @@ picked up with the mouse.
   to the end.
 - **Moving windows** — a pet keeps its place on the screen and only follows the
   window's height. If the window slides out from under it, it falls.
-- **Coming and going** — a new pet appears a little above the bottom of a
-  screen (or above the Dock) and drops down. Right-click a pet and choose
-  *돌려보내기*, or pick *토끼 한 마리 돌려보내기* in the tray menu to send the
-  newest one home: it finishes getting up or landing, then runs off the nearer
-  edge of the screens and is gone. The last pet always stays. While pawse
-  runs, now and then a pet drops in or heads home on its own, so the count
+- **Coming and going** — when pawse starts, the first pets come in one at a
+  time, each in one of several ways picked at random: walking in from the
+  outer edge of the screens along the bottom or along a window that reaches
+  that edge, leaping in onto a window or the Dock near the edge, popping up
+  from behind the Dock, or dropping from the top of a screen. A pet adopted
+  from the tray appears a little above the bottom of a screen (or above the
+  Dock) and drops down. Right-click a pet and choose *돌려보내기*, or pick
+  *토끼 한 마리 돌려보내기* in the tray menu to send the newest one home: it
+  finishes getting up or landing, then runs off the nearer edge of the
+  screens and is gone. The last pet always stays. While pawse runs, now and
+  then a pet comes in the same ways or heads home on its own, so the count
   wanders between the minimum and maximum set in the settings (1 to 3 by
   default, every 3 to 10 minutes). Setting both to the same number keeps the
   count fixed.

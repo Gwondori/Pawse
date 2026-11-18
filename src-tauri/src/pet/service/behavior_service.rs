@@ -1,4 +1,4 @@
-//! 발판 위 행동(대기/걷기/달리기/잔동작/앉거나 눕기/쓰다듬기/찔림/웅크리기/착지/떠나기) 상태 머신.
+//! 발판 위 행동(대기/걷기/달리기/잔동작/앉거나 눕기/쓰다듬기/찔림/웅크리기/착지/떠나기/걸어 들어오기) 상태 머신.
 
 use rand::Rng;
 
@@ -36,6 +36,12 @@ pub fn choose_next(pet: &mut Pet, config: &SimConfig, rng: &mut impl Rng) {
     {
         rest(pet, config, rng);
     }
+}
+
+/// 바라보는 쪽으로 걷기 시작한다. 걸어 들어온 펫이 화면 안에 다 들어섰을 때 쓴다.
+pub fn walk(pet: &mut Pet, config: &SimConfig, rng: &mut impl Rng) {
+    pet.behavior = Behavior::Walk;
+    pet.behavior_left = config.walk_time.sample(rng);
 }
 
 /// 대기 상태로 전환한다. 착지 직후에도 사용한다.
@@ -122,13 +128,17 @@ pub fn land(pet: &mut Pet, config: &SimConfig) {
     pet.behavior_left = config.land_seconds;
 }
 
+/// (from_x, from_y)에서 apex_y까지 솟았다가 내려오며 (to_x, to_y)에 닿는 포물선의 처음 속도. apex_y는 두 높이보다 위(작은 값)여야 한다.
+pub fn launch(from_x: f64, from_y: f64, to_x: f64, to_y: f64, apex_y: f64, gravity: f64) -> Launch {
+    let rise_seconds = (2.0 * (from_y - apex_y) / gravity).sqrt();
+    let fall_seconds = (2.0 * (to_y - apex_y) / gravity).sqrt();
+    Launch { vx: (to_x - from_x) / (rise_seconds + fall_seconds), vy: -gravity * rise_seconds }
+}
+
 /// 발판 위 (target_x, target_y)로 뛰어오르려고 웅크린다. 그쪽을 바라보고, 웅크리기가 끝나면 쓸 속도를 미리 정한다.
 /// 착지점보다 jump_clearance만큼 높이 솟았다가 내려오며 착지점에 닿는 포물선이다.
 pub fn crouch(pet: &mut Pet, target_x: f64, target_y: f64, config: &SimConfig) {
-    let apex_y = target_y - config.jump_clearance;
-    let rise_seconds = (2.0 * (pet.y - apex_y) / config.gravity).sqrt();
-    let fall_seconds = (2.0 * (target_y - apex_y) / config.gravity).sqrt();
-    let launch = Launch { vx: (target_x - pet.x) / (rise_seconds + fall_seconds), vy: -config.gravity * rise_seconds };
+    let launch = launch(pet.x, pet.y, target_x, target_y, target_y - config.jump_clearance, config.gravity);
     pet.facing = if target_x < pet.x { Facing::Left } else { Facing::Right };
     pet.behavior = Behavior::Crouch(launch);
     pet.behavior_left = config.crouch_seconds;

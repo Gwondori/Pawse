@@ -66,6 +66,7 @@ fn behavior_pose(behavior: Behavior) -> (Pose, bool) {
         Behavior::Crouch(_) => (Pose::Crouch, false),
         Behavior::Land => (Pose::Land, false),
         Behavior::Leave { .. } => (Pose::Run, false),
+        Behavior::Enter => (Pose::Walk, false),
     }
 }
 

@@ -27,6 +27,9 @@ pub struct Colony {
     social: SocialState,
     /// 다음에 한 마리가 놀러 오거나 돌아가기까지 남은 시간(초).
     visit_left: f64,
+    /// 앱을 켤 때 데려올 펫 중 아직 나타나지 않은 수와, 다음 펫이 나타나기까지 남은 시간(초).
+    founders_waiting: usize,
+    founder_left: f64,
     next_id: u64,
     rng: StdRng,
 }
@@ -35,7 +38,7 @@ impl Colony {
     pub fn new(config: SimConfig, monitors: Vec<MonitorArea>, seed: u64) -> Self {
         let mut rng = StdRng::seed_from_u64(seed);
         let visit_left = config.visits.interval.sample(&mut rng);
-        Self { config, monitors, surfaces: Vec::new(), pets: Vec::new(), cursor: None, cursor_still: 0.0, strokes: StrokeTracker::default(), social: SocialState::default(), visit_left, next_id: 1, rng }
+        Self { config, monitors, surfaces: Vec::new(), pets: Vec::new(), cursor: None, cursor_still: 0.0, strokes: StrokeTracker::default(), social: SocialState::default(), visit_left, founders_waiting: 0, founder_left: 0.0, next_id: 1, rng }
     }
 
     pub fn config(&self) -> &SimConfig {
@@ -61,15 +64,38 @@ impl Colony {
         &self.pets
     }
 
-    /// 무리가 비어 있으면 처음 개체들을 데려온다.
+    /// 무리가 비어 있으면 처음 개체들을 데려온다. 첫 펫은 바로, 나머지는 founder_interval 간격으로 한 마리씩 화면 옆이나 위에서 들어온다.
+    /// 간격이 0이면 한꺼번에 나타나야 하므로 들어오지 않고 화면 아래쪽 발판 위에서 떨어진다(같은 끝에서 겹쳐 들어오지 않게).
     pub fn populate_if_empty(&mut self) {
-        if !self.pets.is_empty()
+        if !self.pets.is_empty() || self.founders_waiting > 0
         {
             return;
         }
-        for _ in 0..self.config.initial_population
+        if self.config.founder_interval.max <= 0.0
         {
-            self.adopt();
+            for _ in 0..self.config.initial_population
+            {
+                self.adopt();
+            }
+            return;
+        }
+        self.founders_waiting = self.config.initial_population;
+        self.founder_left = 0.0;
+        self.update_founders(0.0);
+    }
+
+    /// 처음 데려올 펫 중 남은 펫을 간격마다 한 마리씩 데려온다.
+    /// 들어올 자리가 없으면(모니터를 모름, 자리가 다 막힘) 다음 틱에 다시 해 본다.
+    fn update_founders(&mut self, dt: f64) {
+        self.founder_left -= dt;
+        while self.founders_waiting > 0 && self.founder_left <= 0.0
+        {
+            let Some(id) = self.arrive() else {
+                break;
+            };
+            log::info!("처음 펫 {}가 들어온다.", id);
+            self.founders_waiting -= 1;
+            self.founder_left = self.config.founder_interval.sample(&mut self.rng);
         }
     }
 
@@ -81,7 +107,23 @@ impl Colony {
         Some(id)
     }
 
-    /// 떠나는 중인 펫을 뺀 수.
+    /// 펫이 화면 옆이나 위에서 들어오게 한다(앱을 켤 때, 저절로 놀러 올 때). 데려온 펫의 ID를 반환한다.
+    /// 등장 방법은 갈래(바닥으로 걷기, 창 윗변으로 걷기, 뛰어 들어오기, Dock 뒤에서 솟기, 위에서 떨어지기)마다 같은 확률로 고르고,
+    /// 다른 펫과 겹치는 자리는 뺀다. 들어올 자리가 없으면 None이다.
+    fn arrive(&mut self) -> Option<u64> {
+        let entrances: Vec<_> = lifecycle_service::entrances(&self.monitors, &self.surfaces, &self.config, &mut self.rng)
+            .into_iter()
+            .filter(|entrance| lifecycle_service::is_clear(entrance, &self.pets, &self.config))
+            .collect();
+        let entrance = lifecycle_service::pick_entrance(&entrances, &mut self.rng)?;
+        let id = self.take_id();
+        let pet = lifecycle_service::spawn_entering(id, entrance, &self.config, &mut self.rng);
+        log::info!("펫 {}의 등장: {}", id, entrance.kind().label());
+        self.pets.push(pet);
+        Some(id)
+    }
+
+    /// 떠나는 중인 펫을 뺀 수. 걸어 들어오는 중인 펫은 센다.
     pub fn present_count(&self) -> usize {
         self.pets.iter().filter(|pet| !pet.departing).count()
     }
@@ -139,6 +181,7 @@ impl Colony {
 
     /// 모든 개체를 dt초만큼 진행한다.
     pub fn tick(&mut self, dt: f64) {
+        self.update_founders(dt);
         self.update_visits(dt);
         self.update_departures();
         self.update_petting(dt);
@@ -185,7 +228,7 @@ impl Colony {
         };
         if arrive
         {
-            if let Some(id) = self.adopt()
+            if let Some(id) = self.arrive()
             {
                 log::info!("펫 {}가 놀러 왔다. 지금 {}마리", id, present + 1);
             }
@@ -269,15 +312,15 @@ impl Colony {
         }
     }
 
-    /// (x, y)에 머리(귀 포함)가 있는 발판 위의 펫 중 맨 위에 그려지는 개체의 ID를 반환한다. 떠나는 펫은 빼고 찾는다.
+    /// (x, y)에 머리(귀 포함)가 있는 발판 위의 펫 중 맨 위에 그려지는 개체의 ID를 반환한다. 드나드는 펫은 빼고 찾는다.
     fn grounded_head_at(&self, x: f64, y: f64) -> Option<u64> {
-        self.pets.iter().rev().find(|pet| !pet.departing && pet.is_grounded() && lifecycle_service::head_rect(pet, &self.config).contains(x, y)).map(|pet| pet.id)
+        self.pets.iter().rev().find(|pet| !pet.is_passing() && pet.is_grounded() && lifecycle_service::head_rect(pet, &self.config).contains(x, y)).map(|pet| pet.id)
     }
 
     /// (x, y)를 덮고 있는 펫 중 맨 위에 그려지는 개체의 ID를 반환한다. 목록의 뒤쪽 개체가 위에 그려진다.
-    /// 떠나는 펫은 잡거나 누를 수 없어 빼고 찾는다. 그 위의 클릭은 아래 창으로 간다.
+    /// 드나드는 펫(떠나는 중, 걸어 들어오는 중)은 잡거나 누를 수 없어 빼고 찾는다. 그 위의 클릭은 아래 창으로 간다.
     pub fn pet_at(&self, x: f64, y: f64) -> Option<u64> {
-        self.pets.iter().rev().find(|pet| !pet.departing && lifecycle_service::body_rect(pet, &self.config).contains(x, y)).map(|pet| pet.id)
+        self.pets.iter().rev().find(|pet| !pet.is_passing() && lifecycle_service::body_rect(pet, &self.config).contains(x, y)).map(|pet| pet.id)
     }
 
     /// 잡혀 있는 펫이 있는지 확인한다.
@@ -345,6 +388,7 @@ impl Colony {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pet::model::config::{SecondsRange, VisitConfig};
     use crate::pet::model::pet::{Facing, Fidget, Lounge, Outro};
     use crate::utils::geometry::Rect;
     use crate::world::model::config::WorldConfig;
@@ -355,7 +399,8 @@ mod tests {
     }
 
     fn colony(population: usize) -> Colony {
-        let mut colony = Colony::new(SimConfig { initial_population: population, ..SimConfig::default() }, monitors(), 42);
+        let config = SimConfig { initial_population: population, founder_interval: SecondsRange { min: 0.0, max: 0.0 }, ..SimConfig::default() };
+        let mut colony = Colony::new(config, monitors(), 42);
         let config = WorldConfig { ground_at_screen_bottom: false, ..WorldConfig::default() };
         colony.set_surfaces(surface_service::build_surfaces(&[], &monitors(), None, &config));
         colony
@@ -372,6 +417,35 @@ mod tests {
             colony.tick(1.0 / 60.0);
         }
         assert!(colony.pets().iter().all(|pet| !pet.is_airborne() && pet.y == 725.0));
+    }
+
+    #[test]
+    fn founders_appear_one_at_a_time() {
+        let config = SimConfig { initial_population: 3, ..SimConfig::default() };
+        let interval = config.founder_interval;
+        let mut colony = Colony::new(config, monitors(), 42);
+        colony.set_surfaces(surface_service::build_surfaces(&[], &monitors(), None, &WorldConfig { ground_at_screen_bottom: false, ..WorldConfig::default() }));
+        colony.populate_if_empty();
+        assert_eq!(colony.pets().len(), 1, "첫 펫만 바로 나타난다");
+        let mut count = 1;
+        let mut since = 0.0;
+        for _ in 0..((2.0 * interval.max + 1.0) / DT) as usize
+        {
+            colony.tick(DT);
+            since += DT;
+            let now = colony.pets().len();
+            if now != count
+            {
+                assert_eq!(now, count + 1, "한 마리씩 나타난다");
+                assert!(since >= interval.min - DT && since <= interval.max + DT, "간격 {}초", since);
+                count = now;
+                since = 0.0;
+            }
+        }
+        assert_eq!(count, 3);
+        // 이미 펫이 있으면 다시 데려오지 않는다.
+        colony.populate_if_empty();
+        assert_eq!(colony.pets().len(), 3);
     }
 
     #[test]
@@ -1119,7 +1193,7 @@ mod tests {
     }
 
     fn visiting(colony: &mut Colony, min_population: usize, max_population: usize) {
-        colony.config.visits = crate::pet::model::config::VisitConfig { min_population, max_population, interval: crate::pet::model::config::SecondsRange { min: 1.0, max: 1.0 } };
+        colony.config.visits = VisitConfig { min_population, max_population, interval: SecondsRange { min: 1.0, max: 1.0 } };
         colony.visit_left = 0.0;
     }
 
@@ -1166,11 +1240,43 @@ mod tests {
     }
 
     #[test]
+    fn a_visitor_comes_in_cannot_be_grabbed_on_the_way_and_settles_on_screen() {
+        // 바닥과 화면 위 두 갈래가 있는 무리에서 여러 번 놀러 오게 해 본다.
+        for seed in 0..12
+        {
+            let mut colony = social_colony(&[500.0]);
+            colony.rng = StdRng::seed_from_u64(seed);
+            visiting(&mut colony, 1, 2);
+            colony.tick(DT);
+            assert_eq!(colony.present_count(), 2);
+            let id = colony.pets().iter().map(|pet| pet.id).max().unwrap();
+            let half = colony.config.body_size / 2.0;
+            let mut settled = false;
+            for _ in 0..(60 * 8)
+            {
+                colony.tick(DT);
+                let pet = pet(&colony, id);
+                if pet.is_passing()
+                {
+                    // 드나드는 동안은 잡거나 누를 수 없다.
+                    assert_eq!(colony.pet_at(pet.x, pet.y - half), None);
+                }
+                else if pet.is_grounded() && pet.x >= half - 1e-9 && pet.x <= 1000.0 - half + 1e-9
+                {
+                    settled = true;
+                    break;
+                }
+            }
+            assert!(settled, "씨앗 {}: 화면 안 발판에 자리 잡지 못했다", seed);
+        }
+    }
+
+    #[test]
     fn shortening_the_interval_shortens_the_wait() {
         let mut colony = colony(1);
         colony.visit_left = 500.0;
         let mut config = colony.config.clone();
-        config.visits.interval = crate::pet::model::config::SecondsRange { min: 10.0, max: 20.0 };
+        config.visits.interval = SecondsRange { min: 10.0, max: 20.0 };
         colony.set_config(config);
         assert_eq!(colony.visit_left, 20.0);
     }

@@ -125,7 +125,7 @@ impl SocialState {
             for b in &pets[i + 1..]
             {
                 // 떠나는 펫은 어울리지 않는다.
-                if !a.departing && !b.departing && spacing_service::shared_span(a, b, surfaces).is_some()
+                if !a.is_passing() && !b.is_passing() && spacing_service::shared_span(a, b, surfaces).is_some()
                 {
                     pairs.push(((a.x - b.x).abs(), a.id.min(b.id), a.id.max(b.id)));
                 }
