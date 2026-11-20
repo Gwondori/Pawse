@@ -308,8 +308,13 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 
 ## 현재 상태
 
-- v0.5.1 배포 준비(2026-11-20): 기능은 0.5.0과 같고 macOS 판을 Developer ID로 서명·공증해서 낸다(아래 "다음 할 일" 1번).
+- v0.5.1 배포 완료(2026-11-20): 기능은 0.5.0과 같고 macOS 판을 처음으로 Developer ID로 서명·공증해서 냈다(아래 "다음 할 일" 1번).
   릴리스 노트(`docs/release-notes/v0.5.1.md`)에서 "그래도 열기" 안내를 빼고, 서명이 바뀌어 손쉬운 사용 권한을 마지막으로 한 번 다시 허용하라고 적었다.
+  문서 커밋 `23fa8b8`, 릴리스 커밋 `11de367`을 푸시하고 `--notary-profile developer-id-notary`로 빌드해
+  [Gitea 릴리스](https://git.gwondori.org/Public/Pawse/releases/tag/v0.5.1)에 설치 파일 2개와 `.sha256` 2개, 노트 본문을 올렸다. 공증은 몇 분 만에 Accepted였다.
+  다시 내려받은 4개 파일의 해시가 로컬과 같고, 원격 태그가 `11de367`이고, 본문이 노트 파일과 같은 것을 확인했다.
+  내려받은 dmg는 공증 표가 붙어 있고 `spctl`이 "accepted, source=Notarized Developer ID"였다. 안의 앱도 버전 0.5.1, 서명 검사 통과(`flags=runtime`, 시간 도장), `spctl` 같은 판정이다.
+  이번에도 이 맥에 사용자의 개발 실행이 떠 있어서 서명한 앱은 띄워 보지 않았다(코드는 0.5.0과 같다).
 - v0.5.0 배포 완료(2026-11-19): 앱을 켤 때와 저절로 놀러 올 때 펫이 다섯 가지 방법 중 하나로 화면 옆이나 위에서 들어오고, 처음 펫은 한 마리씩 들어온다(위 "결정 기록").
   기능 커밋 `3b6d895`, 릴리스 커밋 `4a68b26`을 푸시하고 그 커밋에서 macOS DMG와 Windows NSIS 설치 파일을 빌드해
   [Gitea 릴리스](https://git.gwondori.org/Public/Pawse/releases/tag/v0.5.0)에 설치 파일 2개와 `.sha256` 2개, `docs/release-notes/v0.5.0.md` 본문을 올렸다.
