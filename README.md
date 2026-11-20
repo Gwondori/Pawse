@@ -1,6 +1,6 @@
 # pawse
 
-현재 버전은 **0.5.0**입니다. [릴리스 노트](docs/release-notes/v0.5.0.md)에 펫이 화면에 들어오는 방법과 다운로드 안내가 있습니다.
+현재 버전은 **0.5.1**입니다. macOS 판이 Developer ID로 서명되고 Apple 공증을 받아 경고 없이 열립니다. [릴리스 노트](docs/release-notes/v0.5.1.md)에 손쉬운 사용 권한을 다시 허용하는 방법과 다운로드 안내가 있습니다.
 
 ![A puppy walking along the top edge of a window](docs/Running.png)
 
