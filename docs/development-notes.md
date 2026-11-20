@@ -413,6 +413,7 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 간격이나 빈도는 설정 창 고급 탭에서 바로 고쳐 볼 수 있다. 몸폭 80pt 기준 실제 거리는 위 "시뮬레이션 수치" 표에 있다.
 
 0. 새 기능(사용자 요청, 2026-11-12). 1~3을 먼저 0.4.0으로 내고 AI는 그다음에 한다(사용자 선택).
+   2026-11-20: AI 대화 전에 아래 1번(macOS Developer ID 서명·공증)을 먼저 한다(사용자 결정). 이유는 아래 AI 대화의 키 보관 항목.
    - 0.5.0(2026-11-19 배포): 앱을 켤 때와 놀러 올 때 다섯 가지 방법으로 들어오기, 처음 펫이 한 마리씩 들어오기.
      다섯 가지 모두 들어오는 모양이 자연스러운지(특히 옆에서 뛰어 들어오기, Dock 뒤에서 솟기) 실제 앱에서 본다.
      모니터 여러 대(바깥쪽 끝에서만 나오는지)와 회사 PC(Windows 작업 표시줄 위 바닥, Dock 없음)에서도 본다.
@@ -423,7 +424,10 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
      - 네 곳(Claude, ChatGPT, Gemini, Grok) 모두 API 키로 쓴다(사용자 결정). 2026-11 조사로는 Claude·Gemini는 다른 앱에서 구독 로그인을 쓰는 것을 약관으로 막고,
        ChatGPT는 "Sign in with ChatGPT"로 공식 허용(오픈소스·로컬 앱), Grok은 공식 문서 없이 쓰이는 중이다. 사용자는 API로 하기로 했다.
      - 설정 창에 AI 탭을 두고 업체·키와 함께 "추가 프롬프트" 입력란을 둔다(사용자 요청). 적은 내용은 기본 말투 지시 뒤에 붙여 보낸다.
-       키는 `settings.json`이 아니라 OS 키체인(macOS 키체인, Windows 자격 증명 관리자)에 두자고 제안했다(확정 전).
+       키는 `settings.json`이 아니라 OS 키체인(macOS 키체인, Windows 자격 증명 관리자)에 둔다(2026-11-20 사용자가 추천을 받아들임).
+       키는 Rust만 읽고 요청도 Rust가 보낸다. 화면(WebView)에는 키가 있는지만 넘긴다. 사용자에게는 업체 콘솔에서 pawse 전용 키와 사용 한도를 걸라고 안내한다.
+       macOS 키체인은 항목을 만든 앱을 서명으로 기억해서, 임시 서명 앱은 업데이트마다 접근 확인 창(로그인 암호)이 뜬다. 그래서 서명을 먼저 한다.
+       Windows 자격 증명 관리자는 같은 계정의 프로그램이면 읽을 수 있다(로그인 계정으로 암호화될 뿐이다).
      - 펫을 두 번 누르면 반투명 입력창, 답은 말풍선. 한 번 누르기는 OS 더블클릭 간격만큼 기다렸다가 두 번째 클릭이 없을 때만 놀라 뛴다(사용자 선택).
      - 대화 기억: 펫이 몇 마리든 하나의 대화로 이어가고, 설정 폴더에 파일로 저장해 다시 켜도 기억한다(사용자 선택).
      - 회사 PC(Windows 10/11, NAC)에서도 쓴다(사용자 선택). 회사 프록시를 거쳐 나가게 하고, 막히면 이유를 말풍선에 띄운다. 폐쇄망 Win10은 안 된다.
@@ -432,8 +436,28 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
      - Claude 쪽 코드는 claude-api 스킬로 최신 모델과 사용법을 확인하고 쓴다.
 1. macOS 정식 서명과 공증(사용자는 Apple 개발자 등록이 돼 있다, 2026-11-10). v0.3.0은 임시 서명으로 냈다(사용자 결정).
    - 사용자가 `Developer ID Application` 인증서를 만들어 이 맥 키체인에 넣는다(Xcode > Settings > Accounts > Manage Certificates, 또는 developer.apple.com).
-   - 공증 자격 증명을 키체인 프로필로 저장한다: `xcrun notarytool store-credentials pawse-notary --apple-id <Apple ID> --team-id <팀 ID>`(앱 암호 필요).
-   - 그다음 `npm run release -- --targets macos --notary-profile pawse-notary`로 빌드하면 `Developer ID`로 서명·공증된다. 공증 경로는 아직 한 번도 돌려 보지 않았다.
+     2026-11-20 확인: 키체인의 유효한 서명 인증서는 `Apple Development` 하나뿐이다(2027-04-26까지, 다른 팀의 만료된 인증서도 몇 개 있다).
+     `Apple Development`는 개발·시험용이라 공증을 받을 수 없고 내려받은 맥에서는 지금처럼 막힌다. 배포에는 `Developer ID Application`이 필요하다.
+     다만 서명이 빌드마다 바뀌지 않으므로, AI 대화 개발 중 개발 실행(`target/debug/pawse`)의 키체인 확인 창을 없애는 데는 쓸 수 있다.
+     사용자에게 Developer ID 인증서, 앱 암호, 공증 프로필 만들기를 안내했다.
+     Developer ID 인증서는 팀의 Account Holder만 만들 수 있다(Admin도 안 된다). 시도하다 "This operation can only be performed by the Account Holder."가 떴다.
+     이 맥 Xcode에는 Apple ID가 둘이고 팀이 셋(개인 유료, 회사 유료, 무료 Personal Team)이다. 지금 유효한 `Apple Development` 인증서는 개인 유료 팀 것이다.
+     pawse는 개인 유료 팀으로 서명한다. 공증 프로필의 `--apple-id`와 `--team-id`도 그 팀의 것을 쓴다.
+     사용자는 개인 팀에서 눌렀는데도 같은 메시지가 떴다. Xcode가 Account Holder를 "Admin"으로 잘못 보여 주고 막는 문제로 보인다
+     (Apple 포럼 thread 857637, Apple 엔지니어가 Xcode 27.2에서 재현, 해결책 없음. 이 맥은 Xcode 27.1). 웹사이트에서 CSR로 직접 만들도록 안내했다.
+     2026-11-20: 사용자가 웹사이트에서 CSR로 `Developer ID Application` 인증서를 만들어 이 맥 로그인 키체인에 넣었다(2027-12-20까지, 웹사이트에서는 막히지 않았다).
+     `security find-identity -v -p codesigning`에 개인 키와 짝인 서명 인증서로 잡힌다. 개인 키는 이 맥에만 있으니 `.p12`로 저장소 밖에 백업하라고 권했다.
+   - 공증 자격: 키체인 프로필 `developer-id-notary`(2026-11-20). App Store Connect 팀 API 키(권한 Developer)로 저장했다(사용자 선택).
+     처음에는 앱 암호로 `pawse-notary`를 만들었으나 사용자가 그 암호 사본을 잃어버려 API 키로 바꿨다. 앱 암호는 iCloud 메일·연락처에도 쓰이는 자격이라 범위도 넓다.
+     같은 이름으로 다시 저장했는데도 `pawse-notary`는 401(앱 암호 안내)이 나서 새 이름으로 저장했다. `pawse-notary`는 쓰지 않는다.
+     키 복사본으로 저장하고 복사본을 지운 뒤에도 프로필로 접속되는 것을 확인했다. 키 내용이 키체인에 들어가므로 `.p8`은 보관하지 않아도 된다.
+     내려받은 원본 `.p8`도 2026-11-20에 지웠다(지운 뒤 프로필 접속 확인). 다른 컴퓨터나 CI에서 공증하려면 그곳용 키를 새로 만든다.
+     예전 팀 키(Admin 권한, 2024-03 마지막 사용, `.p8` 행방 모름)는 쓰지 않는 곳이 확인되면 취소하라고 권했다.
+   - 처음 서명할 때 codesign이 개인 키를 쓰도록 사용자가 "항상 허용"해야 한다. 허용 창이 닫히면 `errSecInternalComponent`로 빌드가 멈춘다(11-20 겪음).
+   - `npm run release -- --targets macos --notary-profile developer-id-notary`로 빌드하면 `Developer ID`로 서명·공증된다.
+     2026-11-20 시험 빌드(HEAD `bd4ed4a`, 0.5.0 이름, 업로드 안 함)로 확인했다: 공증 Accepted(몇 분), dmg에 공증 표, 앱 `flags=runtime`·팀 ID·시간 도장,
+     dmg와 앱 모두 `spctl` "accepted, source=Notarized Developer ID". 엔타이틀먼트 없이 통과했다.
+     시험 빌드가 덮어쓴 `release/`의 0.5.0 dmg는 올린 파일 백업으로 되돌렸다(해시 확인). 이 맥에 개발 실행이 떠 있어 서명한 앱은 띄워 보지 않았다.
    - 공증해서 내면 릴리스 노트의 macOS "그래도 열기" 안내를 뺀다.
 2. 설정 창을 실제 앱에서 확인한다(2026-11-04 구현, v0.3.0에 들어감, 화면은 아직 보지 못함).
    - 트레이 "설정"으로 창이 뜨고 앞으로 오는지, 다시 누르면 같은 창이 앞으로 오는지, 닫았다 다시 열 수 있는지. 창에서 키보드 입력이 되는지.

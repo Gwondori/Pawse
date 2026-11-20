@@ -182,9 +182,19 @@ notarized and stapled, so it opens without a warning. Store the credentials in
 the keychain once; the script never reads them itself:
 
 ```sh
-xcrun notarytool store-credentials pawse-notary --apple-id <Apple ID> --team-id <team ID>
-npm run release -- --targets macos --notary-profile pawse-notary
+# App Store Connect > Users and Access > Integrations > Team Keys, access "Developer"
+xcrun notarytool store-credentials developer-id-notary --key AuthKey_<key ID>.p8 --key-id <key ID> --issuer <issuer ID>
+npm run release -- --targets macos --notary-profile developer-id-notary
 ```
+
+The key is copied into the keychain, so the `.p8` file can be deleted after
+this. One team key notarizes every app of the team. An Apple ID with an
+app-specific password (`--apple-id <Apple ID> --team-id <team ID>`) also works,
+but that password also opens the account's iCloud mail, contacts and calendars.
+
+The first build with a new certificate makes macOS ask whether `codesign` may
+use its private key. Enter the login password and choose **Always Allow**;
+without it the build fails with `errSecInternalComponent`.
 
 Every macOS dmg is checked before it is gathered, `--no-build` included: the
 image is verified, mounted, and the app's signature checked with

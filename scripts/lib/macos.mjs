@@ -9,7 +9,9 @@
  * Developer ID로 서명하고 공증까지 받으면 경고 없이 열린다.
  *
  * 공증은 notarytool의 키체인 프로필로 받는다. 자격 증명은 키체인에만 두고 스크립트나 환경 변수에 두지 않는다.
- *   xcrun notarytool store-credentials <프로필 이름> --apple-id <Apple ID> --team-id <팀 ID>
+ * App Store Connect 팀 API 키(권한 Developer)를 쓴다. 키 내용이 키체인에 복사되므로 저장한 뒤 .p8 파일은 지워도 된다.
+ *   xcrun notarytool store-credentials <프로필 이름> --key <.p8 경로> --key-id <Key ID> --issuer <Issuer ID>
+ * Apple ID와 앱 암호(--apple-id, --team-id)로도 되지만, 앱 암호는 iCloud 메일·연락처에도 쓰이는 자격이다.
  *
  * 링커가 실행 파일에만 붙인 서명은 앱 묶음(Info.plist, 리소스)을 덮지 않는다.
  * 그런 앱을 내려받으면 macOS가 "손상됨"으로 판정하고 휴지통으로 보내라고만 한다(v0.1.0, v0.2.0에서 겪음).
