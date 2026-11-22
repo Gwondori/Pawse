@@ -3,7 +3,7 @@
 use rand::Rng;
 
 use crate::pet::model::config::SimConfig;
-use crate::pet::model::pet::{Behavior, Facing, Fidget, Launch, Lounge, Outro, Pet};
+use crate::pet::model::pet::{Behavior, Facing, Fidget, Launch, Outro, Pet};
 
 /// 현재 행동 시간이 끝났을 때 다음 행동을 고른다.
 pub fn choose_next(pet: &mut Pet, config: &SimConfig, rng: &mut impl Rng) {
@@ -50,16 +50,30 @@ pub fn rest(pet: &mut Pet, config: &SimConfig, rng: &mut impl Rng) {
     pet.behavior_left = config.idle_time.sample(rng);
 }
 
-/// 잔동작 하나를 고른다. 그림이 서 있는 자세로 돌아올 때까지(fidget_seconds) 이어간다.
+/// 그 종의 그림이 있는 잔동작 하나를 고른다. 그림이 서 있는 자세로 돌아올 때까지(fidget_seconds) 이어간다.
+/// 그림이 있는 잔동작이 없는 종은 그냥 서 있는다.
 fn fidget(pet: &mut Pet, config: &SimConfig, rng: &mut impl Rng) {
-    let kind = Fidget::ALL[rng.gen_range(0..Fidget::ALL.len())];
+    let kinds = pet.species.fidgets();
+    if kinds.is_empty()
+    {
+        rest(pet, config, rng);
+        return;
+    }
+    let kind = kinds[rng.gen_range(0..kinds.len())];
     pet.behavior = Behavior::Fidget(kind);
     pet.behavior_left = config.fidget_seconds;
 }
 
-/// 앉거나 누워 쉬는 방법 하나를 고른다. 시간이 다 되면 일어나는 동작을 거친다.
+/// 그 종의 그림이 있는 앉거나 눕는 방법 하나를 고른다. 시간이 다 되면 일어나는 동작을 거친다.
+/// 앉거나 눕는 그림이 없는 종은 그냥 서 있는다.
 fn lounge(pet: &mut Pet, config: &SimConfig, rng: &mut impl Rng) {
-    let kind = Lounge::ALL[rng.gen_range(0..Lounge::ALL.len())];
+    let kinds = pet.species.lounges();
+    if kinds.is_empty()
+    {
+        rest(pet, config, rng);
+        return;
+    }
+    let kind = kinds[rng.gen_range(0..kinds.len())];
     pet.behavior = Behavior::Lounge(kind);
     pet.behavior_left = config.lounge_time.sample(rng);
 }
@@ -95,9 +109,9 @@ pub fn poke(pet: &mut Pet, config: &SimConfig) {
 }
 
 /// 가까이 온 커서를 킁킁거린다. 그냥 서 있거나 걷는 중일 때만 반응하고, 커서가 있는 쪽(cursor_x)으로 돌아선다.
-/// 반응했으면 sniff_cooldown 동안 다시 반응하지 않는다.
+/// 반응했으면 sniff_cooldown 동안 다시 반응하지 않는다. 킁킁거리는 그림이 없는 종은 반응하지 않는다.
 pub fn sniff_at(pet: &mut Pet, cursor_x: f64, config: &SimConfig) {
-    if !matches!(pet.behavior, Behavior::Idle | Behavior::Walk)
+    if !matches!(pet.behavior, Behavior::Idle | Behavior::Walk) || !pet.species.can_fidget(Fidget::Sniff)
     {
         return;
     }
@@ -193,7 +207,8 @@ fn start_outro(pet: &mut Pet, outro: Outro, config: &SimConfig) {
 mod tests {
     use super::*;
     use crate::pet::model::coat::{Coat, CoatPattern, FurColor};
-    use crate::pet::model::pet::Footing;
+    use crate::pet::model::species::Species;
+    use crate::pet::model::pet::{Footing, Lounge};
     use crate::world::model::dto::SurfaceKey;
     use rand::rngs::StdRng;
     use rand::SeedableRng;
@@ -201,6 +216,7 @@ mod tests {
     fn resting_pet() -> Pet {
         Pet {
             id: 1,
+            species: Species::Rabbit,
             coat: Coat { color: FurColor::White, pattern: CoatPattern::Solid },
             x: 100.0,
             y: 300.0,
@@ -274,6 +290,22 @@ mod tests {
             }
         }
         assert_eq!(seen.len(), Lounge::ALL.len());
+    }
+
+    #[test]
+    fn a_species_without_those_drawings_never_fidgets_lounges_or_sniffs() {
+        let config = SimConfig { walk_chance: 0.0, lounge_chance: 0.5, fidget_chance: 1.0, ..SimConfig::default() };
+        let mut rng = StdRng::seed_from_u64(5);
+        let mut pet = resting_pet();
+        pet.species = Species::Maltese;
+        for _ in 0..100
+        {
+            choose_next(&mut pet, &config, &mut rng);
+            assert_eq!(pet.behavior, Behavior::Idle);
+        }
+        let cursor_x = pet.x + 10.0;
+        sniff_at(&mut pet, cursor_x, &config);
+        assert_eq!((pet.behavior, pet.curiosity_cooldown), (Behavior::Idle, 0.0));
     }
 
     #[test]

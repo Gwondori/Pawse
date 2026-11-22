@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Clean the AI-generated rabbit sprite sheets for the overlay.
+"""Clean the AI-generated sprite sheets of one species for the overlay.
 
-The untouched originals live in assets/sprites/rabbit/ (outside the Vite build). This script writes
-the cleaned sheets to public/sprites/rabbit/ together with sheets.json, which describes them.
+The untouched originals live in assets/sprites/<species>/ (outside the Vite build). This script writes
+the cleaned sheets to public/sprites/<species>/ together with sheets.json, which describes them.
 Requires Python 3 with numpy, scipy and Pillow:
 
-    python3 scripts/sprites/clean_sheets.py
+    python3 scripts/sprites/clean_sheets.py                      # the rabbit (default folders)
+    python3 scripts/sprites/clean_sheets.py --species maltese
 
 What happens to every frame. The drawing itself is never redrawn, warped or resampled:
 
@@ -75,9 +76,12 @@ TRAVELLING_SHEETS = {"jump/locomotion-jump-cycle-2108"}
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--src", default="assets/sprites/rabbit", help="folder with the untouched originals")
-    parser.add_argument("--out", default="public/sprites/rabbit", help="folder for the cleaned sheets")
+    parser.add_argument("--species", default="rabbit", help="species folder name under assets/sprites/ and public/sprites/")
+    parser.add_argument("--src", help="folder with the untouched originals (default: assets/sprites/<species>)")
+    parser.add_argument("--out", help="folder for the cleaned sheets (default: public/sprites/<species>)")
     args = parser.parse_args()
+    args.src = args.src or os.path.join("assets", "sprites", args.species)
+    args.out = args.out or os.path.join("public", "sprites", args.species)
 
     sources = find_sources(args.src)
     prepared = {}
@@ -109,7 +113,7 @@ def main():
 
     manifest = {
         "generatedBy": "scripts/sprites/clean_sheets.py",
-        "about": "Cleaned rabbit sheets. Originals: assets/sprites/rabbit/. Each frame lists the whole-pixel "
+        "about": f"Cleaned {args.species} sheets. Originals: {args.src.rstrip('/')}/. Each frame lists the whole-pixel "
                  "shift applied to it (dx, dy), whether it is on the ground, in the air or held, and how far "
                  "its lowest body point is above the feet line (lift, px, in this cell).",
         "sheets": entries,

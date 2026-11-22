@@ -1,0 +1,21 @@
+{
+    "bodyWidth": 307,
+    "facing": "right",
+    "sheets": {
+        "idle": { "url": "idle/idle-breathing-tail-1414-spritesheet.png", "columns": 8, "rows": 4, "cellWidth": 318, "cellHeight": 199, "anchorX": 161.69, "anchorY": 195.39 },
+        "walk": { "url": "run/locomotion-calm-step-1434-spritesheet.png", "columns": 8, "rows": 4, "cellWidth": 322, "cellHeight": 197, "anchorX": 164.66, "anchorY": 192.39 },
+        "run": { "url": "run/locomotion-gallop-run-1437-spritesheet.png", "columns": 8, "rows": 4, "cellWidth": 335, "cellHeight": 205, "anchorX": 159.66, "anchorY": 200.39 },
+        "jump": { "url": "jump/jump-sequence-motion-1445-spritesheet.png", "columns": 8, "rows": 4, "cellWidth": 341, "cellHeight": 257, "anchorX": 181.62, "anchorY": 253.39 }
+    },
+    "poses": {
+        "idle": { "sheet": "idle", "frames": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31], "fps": 8 },
+        "walk": { "sheet": "walk", "frames": [18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 17], "stepRatio": 0.042 },
+        "run": { "sheet": "run", "frames": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27], "stepRatio": 0.3 },
+        "fall": { "sheet": "jump", "frames": [15], "anchorY": 235.09 },
+        "crouch": { "sheet": "jump", "intro": [2, 3, 4, 5, 6], "frames": [7], "fps": 8 },
+        "jump": { "sheet": "jump", "intro": [11, 12, 13], "frames": [14], "fps": 8, "anchorY": 216.32 },
+        "land": { "sheet": "jump", "intro": [16, 17, 18, 19, 20], "frames": [21], "fps": 8 },
+        "held": { "sheet": "jump", "frames": [11, 12, 13, 14, 13, 12], "fps": 8, "anchorY": 216.32 },
+        "poked": { "sheet": "jump", "frames": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26], "fps": 8 }
+    }
+}

@@ -3,6 +3,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 
 import { drawLayer, fitCanvas, isBobbing } from "../lib/overlay/fallbackRenderer";
 import { MotionTracker } from "../lib/overlay/motion";
+import { PET_SPECIES } from "../lib/overlay/spriteManifest";
 import { loadSpriteStage, type SpriteStage } from "../lib/overlay/spriteStage";
 import type { OverlaySnapshot, SurfaceView } from "../types/overlay";
 
@@ -51,13 +52,16 @@ function Overlay() {
 
             const frames = tracker.sample(time);
             const ratio = window.devicePixelRatio;
-            stage?.draw(frames, ratio, elapsed);
-            drawLayer(layer, surfaces, stage ? [] : frames, ratio, time);
+            const sprites = stage;
+            sprites?.draw(frames, ratio, elapsed);
+            // 그림을 불러오지 못한 종은 대체 그래픽으로 그린다.
+            const fallbackFrames = sprites ? frames.filter((frame) => !sprites.covers(frame.view.species)) : frames;
+            drawLayer(layer, surfaces, fallbackFrames, ratio, time);
 
             // 스프라이트 펫은 가만히 있어도 숨쉬기 같은 동작이 있어 계속 그린다. 대체 그래픽은 움직일 때만 그린다.
-            const keepDrawing = stage
-                ? stage.hasActors()
-                : !tracker.isSettled(time) || frames.some((frame) => isBobbing(frame.view.pose));
+            const spritesActive = sprites?.hasActors() ?? false;
+            const fallbackActive = fallbackFrames.length > 0 && (!tracker.isSettled(time) || fallbackFrames.some((frame) => isBobbing(frame.view.pose)));
+            const keepDrawing = spritesActive || fallbackActive;
             if (keepDrawing) {
                 scheduleFrame();
             } else {
@@ -103,7 +107,7 @@ function Overlay() {
                     console.info("스프라이트 에셋이 없어 대체 그래픽을 사용한다.");
                     return;
                 }
-                console.info("스프라이트 에셋으로 그린다.");
+                console.info(`스프라이트 에셋으로 그린다: ${PET_SPECIES.filter((species) => loaded.covers(species)).join(", ")}`);
                 stage = loaded;
                 scheduleFrame();
             })

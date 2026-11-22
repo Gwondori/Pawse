@@ -1,6 +1,9 @@
 // src-tauri/src/habitat/model/dto.rs 의 스냅샷 구조와 일치해야 한다.
 
-// 자세. 스프라이트 설정(public/sprites/sprite.json)의 poses 키와 이름이 같다.
+// 종. 그림은 public/sprites/<종>/sprite.json에서 읽는다. src-tauri의 SpeciesView와 이름이 같다.
+export type PetSpecies = "rabbit" | "maltese";
+
+// 자세. 스프라이트 설정(public/sprites/<종>/sprite.json)의 poses 키와 이름이 같다.
 // run은 깡충깡충 빠르게 달리는 자세이다.
 // petted는 커서가 몸 위에 머물러 쓰다듬어지고 있는 자세이다.
 // look, sniff, groom은 쉬는 동안 하는 잔동작(둘러보기, 킁킁거리기, 귀 닦기)이다.
@@ -16,6 +19,7 @@ export type SurfaceKind = "window" | "ground" | "dock";
 
 export interface PetView {
     id: number;
+    species: PetSpecies;
     // 발 중앙 x (오버레이 기준 CSS px)
     x: number;
     // 발 위치 y (그림의 아랫변)

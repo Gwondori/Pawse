@@ -1,9 +1,10 @@
 //! 모니터 하나에 해당하는 스냅샷을 만든다.
 
-use crate::habitat::model::dto::{OverlaySnapshot, PatternView, Pose, PetView, SurfaceKind, SurfaceView};
+use crate::habitat::model::dto::{OverlaySnapshot, PatternView, Pose, PetView, SpeciesView, SurfaceKind, SurfaceView};
 use crate::pet::model::coat::CoatPattern;
 use crate::pet::model::config::SimConfig;
 use crate::pet::model::pet::{Behavior, Fidget, Footing, Lounge, Outro, Pet};
+use crate::pet::model::species::Species;
 use crate::pet::service::lifecycle_service;
 use crate::utils::geometry::{Rect, Span};
 use crate::world::model::dto::{MonitorArea, Surface, SurfaceKey};
@@ -39,6 +40,7 @@ fn pet_view(pet: &Pet, origin: &Rect, config: &SimConfig) -> Option<PetView> {
     };
     Some(PetView {
         id: pet.id,
+        species: species_view(pet.species),
         x: pet.x - origin.x,
         y: pet.y - origin.y,
         size: body.width,
@@ -67,6 +69,14 @@ fn behavior_pose(behavior: Behavior) -> (Pose, bool) {
         Behavior::Land => (Pose::Land, false),
         Behavior::Leave { .. } => (Pose::Run, false),
         Behavior::Enter => (Pose::Walk, false),
+    }
+}
+
+fn species_view(species: Species) -> SpeciesView {
+    match species
+    {
+        Species::Rabbit => SpeciesView::Rabbit,
+        Species::Maltese => SpeciesView::Maltese,
     }
 }
 
@@ -130,6 +140,7 @@ mod tests {
     fn pet_at(x: f64, y: f64) -> Pet {
         Pet {
             id: 1,
+            species: Species::Rabbit,
             coat: Coat { color: FurColor::Blue, pattern: CoatPattern::Dutch },
             x,
             y,
@@ -149,6 +160,14 @@ mod tests {
         assert_eq!((snapshot.pets[0].x, snapshot.pets[0].y), (100.0, 500.0));
         assert_eq!(snapshot.pets[0].fur_color, FurColor::Blue.rgb());
         assert_eq!(snapshot.pets[0].pattern, PatternView::Dutch);
+    }
+
+    #[test]
+    fn the_snapshot_names_the_species_so_the_overlay_picks_its_sprites() {
+        let mut pet = pet_at(1100.0, 500.0);
+        assert_eq!(build(std::slice::from_ref(&pet), &[], &second_monitor(), &SimConfig::default(), false).pets[0].species, SpeciesView::Rabbit);
+        pet.species = Species::Maltese;
+        assert_eq!(build(&[pet], &[], &second_monitor(), &SimConfig::default(), false).pets[0].species, SpeciesView::Maltese);
     }
 
     #[test]

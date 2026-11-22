@@ -5,6 +5,7 @@ use rand::{Rng, SeedableRng};
 
 use crate::pet::model::config::SimConfig;
 use crate::pet::model::pet::{Behavior, Footing, Pet};
+use crate::pet::model::species::Species;
 use crate::pet::service::stroke_service::StrokeTracker;
 use crate::pet::service::social_service::SocialState;
 use crate::pet::service::physics_service::MovementContext;
@@ -75,7 +76,8 @@ impl Colony {
         {
             for _ in 0..self.config.initial_population
             {
-                self.adopt();
+                let species = self.visiting_species();
+                self.adopt(species);
             }
             return;
         }
@@ -99,10 +101,10 @@ impl Colony {
         }
     }
 
-    /// 털옷이 무작위인 펫을 새로 데려온다. 임의 모니터의 화면 아래쪽에 나타나 떨어진다. 데려온 펫의 ID를 반환한다.
-    pub fn adopt(&mut self) -> Option<u64> {
+    /// species 펫을 새로 데려온다(털옷은 그 종의 후보 중 무작위). 임의 모니터의 화면 아래쪽에 나타나 떨어진다. 데려온 펫의 ID를 반환한다.
+    pub fn adopt(&mut self, species: Species) -> Option<u64> {
         let id = self.take_id();
-        let pet = lifecycle_service::spawn_founder(id, &self.monitors, &self.surfaces, &self.config, &mut self.rng)?;
+        let pet = lifecycle_service::spawn_founder(id, species, &self.monitors, &self.surfaces, &self.config, &mut self.rng)?;
         self.pets.push(pet);
         Some(id)
     }
@@ -111,16 +113,36 @@ impl Colony {
     /// 등장 방법은 갈래(바닥으로 걷기, 창 윗변으로 걷기, 뛰어 들어오기, Dock 뒤에서 솟기, 위에서 떨어지기)마다 같은 확률로 고르고,
     /// 다른 펫과 겹치는 자리는 뺀다. 들어올 자리가 없으면 None이다.
     fn arrive(&mut self) -> Option<u64> {
-        let entrances: Vec<_> = lifecycle_service::entrances(&self.monitors, &self.surfaces, &self.config, &mut self.rng)
+        // 종마다 몸 크기가 달라 들어올 자리도 다르므로 종을 먼저 고른다.
+        let species = self.visiting_species();
+        let entrances: Vec<_> = lifecycle_service::entrances(&self.monitors, &self.surfaces, species, &self.config, &mut self.rng)
             .into_iter()
-            .filter(|entrance| lifecycle_service::is_clear(entrance, &self.pets, &self.config))
+            .filter(|entrance| lifecycle_service::is_clear(entrance, species, &self.pets, &self.config))
             .collect();
         let entrance = lifecycle_service::pick_entrance(&entrances, &mut self.rng)?;
         let id = self.take_id();
-        let pet = lifecycle_service::spawn_entering(id, entrance, &self.config, &mut self.rng);
-        log::info!("펫 {}의 등장: {}", id, entrance.kind().label());
+        let pet = lifecycle_service::spawn_entering(id, species, entrance, &self.config, &mut self.rng);
+        log::info!("{} {}의 등장: {}", species.name(), id, entrance.kind().label());
         self.pets.push(pet);
         Some(id)
+    }
+
+    /// 앱을 켤 때와 저절로 놀러 올 때 올 종을 visiting_species에서 같은 확률로 고른다. 비어 있으면 모든 종에서 고른다.
+    /// 후보가 하나면 난수를 쓰지 않는다.
+    fn visiting_species(&mut self) -> Species {
+        let pool: &[Species] = if self.config.visiting_species.is_empty()
+        {
+            &Species::ALL
+        }
+        else
+        {
+            &self.config.visiting_species
+        };
+        if pool.len() == 1
+        {
+            return pool[0];
+        }
+        pool[self.rng.gen_range(0..pool.len())]
     }
 
     /// 떠나는 중인 펫을 뺀 수. 걸어 들어오는 중인 펫은 센다.
@@ -188,7 +210,7 @@ impl Colony {
         self.update_curiosity(dt);
         let Colony { config, monitors, surfaces, pets, rng, social, .. } = self;
         social.prepare(pets, surfaces, config, dt, rng);
-        let reservations = social.reservations(config);
+        let reservations = social.reservations(pets, config);
         let mut peers = pets.clone();
         for (index, pet) in pets.iter_mut().enumerate()
         {
@@ -299,7 +321,7 @@ impl Colony {
             return;
         };
         let targets: Vec<_> = pets.iter().filter(|pet| !pet.departing && pet.is_grounded() && pet.curiosity_cooldown <= 0.0 && matches!(pet.behavior, Behavior::Idle | Behavior::Walk)).filter_map(|pet| {
-            let center_y = pet.y - config.body_size / 2.0;
+            let center_y = pet.y - pet.species.body_height(config) / 2.0;
             ((x - pet.x).hypot(y - center_y) <= config.sniff_distance).then_some(pet.id)
         }).collect();
         for id in targets
@@ -399,7 +421,7 @@ mod tests {
     }
 
     fn colony(population: usize) -> Colony {
-        let config = SimConfig { initial_population: population, founder_interval: SecondsRange { min: 0.0, max: 0.0 }, ..SimConfig::default() };
+        let config = SimConfig { initial_population: population, founder_interval: SecondsRange { min: 0.0, max: 0.0 }, visiting_species: vec![Species::Rabbit], ..SimConfig::default() };
         let mut colony = Colony::new(config, monitors(), 42);
         let config = WorldConfig { ground_at_screen_bottom: false, ..WorldConfig::default() };
         colony.set_surfaces(surface_service::build_surfaces(&[], &monitors(), None, &config));
@@ -460,7 +482,7 @@ mod tests {
     fn adopted_pet_joins_and_drops_in() {
         let mut colony = colony(1);
         colony.populate_if_empty();
-        let id = colony.adopt().unwrap();
+        let id = colony.adopt(Species::Rabbit).unwrap();
         assert_eq!(colony.pets().len(), 2);
         assert!(pet(&colony, id).is_airborne());
     }
@@ -468,7 +490,7 @@ mod tests {
     #[test]
     fn adopting_without_monitors_does_nothing() {
         let mut colony = Colony::new(SimConfig::default(), Vec::new(), 42);
-        assert_eq!(colony.adopt(), None);
+        assert_eq!(colony.adopt(Species::Rabbit), None);
         assert!(colony.pets().is_empty());
     }
 
@@ -768,6 +790,31 @@ mod tests {
         }
         assert_eq!((colony.pets[0].x, colony.pets[1].x), (300.0, 400.0));
         assert!(colony.pets.iter().all(|pet| pet.behavior == Behavior::Idle));
+    }
+
+    #[test]
+    fn a_neighbor_without_a_sniffing_drawing_is_not_greeted() {
+        let mut colony = social_colony(&[300.0, 400.0]);
+        colony.pets[1].species = Species::Maltese;
+        for _ in 0..60
+        {
+            colony.tick(DT);
+            assert!(colony.pets.iter().all(|pet| pet.behavior == Behavior::Idle));
+        }
+    }
+
+    #[test]
+    fn the_tray_brings_the_chosen_species_and_visitors_come_from_the_listed_ones() {
+        let mut colony = colony(0);
+        let id = colony.adopt(Species::Maltese).unwrap();
+        assert_eq!(pet(&colony, id).species, Species::Maltese);
+        assert_eq!(pet(&colony, id).coat, crate::pet::model::coat::Coat { color: crate::pet::model::coat::FurColor::White, pattern: crate::pet::model::coat::CoatPattern::Solid });
+
+        colony.config.visiting_species = vec![Species::Maltese];
+        assert_eq!(colony.visiting_species(), Species::Maltese);
+        colony.config.visiting_species = Vec::new();
+        let seen: Vec<Species> = (0..50).map(|_| colony.visiting_species()).collect();
+        assert!(Species::ALL.iter().all(|species| seen.contains(species)), "비어 있으면 모든 종에서 고른다");
     }
 
     #[test]

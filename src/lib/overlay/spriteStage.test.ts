@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { PetFrame } from "./motion";
 import { parseManifest } from "./spriteManifest";
 import { SpriteStage } from "./spriteStage";
-import type { PetPose } from "../../types/overlay";
+import type { PetPose, PetSpecies } from "../../types/overlay";
 
 const MANIFEST = parseManifest({
     bodyWidth: 100,
@@ -47,12 +47,13 @@ function fakeStage(): { stage: SpriteStage; draws: DrawCall[] } {
             draws.push({ transform, image: values });
         },
     };
-    return { stage: new SpriteStage(context as unknown as CanvasRenderingContext2D, MANIFEST, IMAGES), draws };
+    const art = new Map([["rabbit" as PetSpecies, { manifest: MANIFEST, images: IMAGES }]]);
+    return { stage: new SpriteStage(context as unknown as CanvasRenderingContext2D, art), draws };
 }
 
-function pet(pose: PetPose, x = 100, scaleX = 1, outro = false): PetFrame {
+function pet(pose: PetPose, x = 100, scaleX = 1, outro = false, species: PetSpecies = "rabbit", id = 1): PetFrame {
     return {
-        view: { id: 1, x, y: 300, size: SIZE, furColor: 0xffffff, pattern: "solid", facing: scaleX, pose, outro },
+        view: { id, species, x, y: 300, size: SIZE, furColor: 0xffffff, pattern: "solid", facing: scaleX, pose, outro },
         x,
         y: 300,
         scaleX,
@@ -69,6 +70,17 @@ function lastCellX(draws: DrawCall[]): number {
 }
 
 describe("SpriteStage", () => {
+    it("draws only the species it has art for and leaves the rest to the fallback", () => {
+        const { stage, draws } = fakeStage();
+        expect(stage.covers("rabbit")).toBe(true);
+        expect(stage.covers("maltese")).toBe(false);
+        stage.draw([pet("idle", 100, 1, false, "maltese", 2), pet("idle", 200, 1, false, "rabbit", 1)], 1, 0);
+        expect(draws).toHaveLength(1);
+        expect(last(draws).transform[4]).toBe(200);
+        stage.draw([pet("idle", 100, 1, false, "maltese", 2)], 1, 0);
+        expect(stage.hasActors()).toBe(false);
+    });
+
     it("mirrors art that faces left so the pet looks the way it is going", () => {
         const { stage, draws } = fakeStage();
         stage.draw([pet("idle", 100, 1)], 2, 0);

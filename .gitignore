@@ -28,3 +28,6 @@ src-tauri/Cargo.lock
 
 # Release artifacts gathered by scripts/release.mjs
 release
+
+# Python bytecode from the sprite tools in scripts/sprites
+__pycache__

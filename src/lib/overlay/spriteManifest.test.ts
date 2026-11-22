@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import bundledManifest from "../../../public/sprites/sprite.json";
-import { cellOrigin, frameAt, parseManifest } from "./spriteManifest";
-import type { PetPose } from "../../types/overlay";
+import malteseManifest from "../../../public/sprites/maltese/sprite.json";
+import rabbitManifest from "../../../public/sprites/rabbit/sprite.json";
+import { cellOrigin, frameAt, parseManifest, PET_SPECIES, spriteManifestUrl } from "./spriteManifest";
+import type { PetPose, PetSpecies } from "../../types/overlay";
 
 const VALID = {
     cellWidth: 100,
@@ -52,9 +53,14 @@ const ONE_SHOT_SECONDS: [PetPose, number][] = [
 // 앉거나 누워 쉬는 시간은 lounge_time.min 이상이다. 앉거나 눕는 intro가 이보다 충분히 짧아야 한다.
 const LOUNGE_POSES = ["doze", "sleep", "roll"] as const;
 const LOUNGE_MIN_SECONDS = 8;
-// 걷기와 달리기는 한 주기에 몸 가로폭의 *_stride_ratio배를 *_cycle_seconds 동안 나아간다.
-// 그림이 그려진 빠르기(ART_FPS)로 재생되도록, 한 주기 칸 수 x stepRatio와 칸 수 / ART_FPS를 이 값에 맞춘다.
+// 걷기와 달리기는 모든 종이 한 주기에 토끼 몸 가로폭(body_size)의 *_stride_ratio배를 *_cycle_seconds 동안 나아가는 속도로 움직인다.
+// 이 값들은 기준 종(토끼)의 그림에서 왔으므로, 토끼는 그림이 그려진 빠르기(ART_FPS)로 재생되고 한 주기 칸 수도 cycle_seconds x ART_FPS와 같다.
+// stepRatio는 자기 몸 가로폭 대비이므로, 몸이 큰 종은 같은 속도에서 칸을 천천히 넘긴다. 발이 미끄러지지 않도록 그림의 한 칸당 발 이동에 맞추되
+// ART_FPS보다 빠르게 재생하지는 않는다(말티즈 걷기는 약 6fps).
 const ART_FPS = 8;
+const REFERENCE_SPECIES: PetSpecies = "rabbit";
+// 종마다 몸 가로폭이 body_size의 몇 배인지. src-tauri/src/pet/model/species.rs의 size_ratio와 같아야 한다.
+const SIZE_RATIOS: Record<PetSpecies, number> = { rabbit: 1, maltese: 1.5 };
 const STRIDES: Partial<Record<PetPose, { ratio: number; seconds: number }>> = {
     walk: { ratio: 0.816, seconds: 2.125 },
     run: { ratio: 7.2, seconds: 2 },
@@ -162,16 +168,26 @@ describe("parseManifest", () => {
     });
 });
 
-describe("bundled sprites", () => {
-    const manifest = parseManifest(bundledManifest);
+// 앱에 들어 있는 종별 그림 설정. 시뮬레이션은 종마다 그림이 있는 동작만 고른다(src-tauri의 Species).
+const BUNDLED: Record<PetSpecies, Record<string, unknown>> = {
+    rabbit: rabbitManifest,
+    maltese: malteseManifest,
+};
 
-    it("follow the contract", () => {
+describe.each(PET_SPECIES)("bundled %s sprites", (species) => {
+    const raw = BUNDLED[species];
+    const manifest = parseManifest(raw);
+    // 설정에 직접 적은 자세. 적지 않은 자세는 대신 그리는 자세를 쓰고, 시뮬레이션도 그 동작을 고르지 않는다.
+    const drawn = (pose: PetPose) => Object.prototype.hasOwnProperty.call(raw.poses, pose);
+
+    it("live in the species folder the overlay reads", () => {
+        expect(spriteManifestUrl(species)).toBe(`/sprites/${species}/sprite.json`);
         expect(manifest.bodyWidth).toBeGreaterThan(0);
     });
 
     it("declare the cell size their images were cut to", () => {
         for (const [name, sheet] of Object.entries(manifest.sheets)) {
-            const size = pngSize(resolve(SPRITES_DIR, sheet.url));
+            const size = pngSize(resolve(SPRITES_DIR, species, sheet.url));
             expect({ name, ...size }).toEqual({ name, width: sheet.columns * sheet.cellWidth, height: sheet.rows * sheet.cellHeight });
         }
     });
@@ -186,7 +202,7 @@ describe("bundled sprites", () => {
 
     it("play each one-shot move exactly as long as the simulation holds it", () => {
         const expected: [PetPose, number][] = [...FIDGET_POSES.map((pose): [PetPose, number] => [pose, FIDGET_SECONDS]), ...ONE_SHOT_SECONDS];
-        for (const [pose, length] of expected) {
+        for (const [pose, length] of expected.filter(([pose]) => drawn(pose))) {
             const animation = manifest.poses[pose];
             const seconds = (animation.intro.length + animation.frames.length) / (animation.fps ?? Number.NaN);
             expect({ pose, seconds }).toEqual({ pose, seconds: length });
@@ -196,13 +212,19 @@ describe("bundled sprites", () => {
     it("step at the pace the simulation moves, so the feet do not slide", () => {
         for (const [pose, stride] of Object.entries(STRIDES) as [PetPose, { ratio: number; seconds: number }][]) {
             const animation = manifest.poses[pose];
-            const ratio = animation.frames.length * (animation.stepRatio ?? Number.NaN);
-            expect({ pose, ratio: Number(ratio.toFixed(6)), seconds: animation.frames.length / ART_FPS }).toEqual({ pose, ...stride });
+            if (species === REFERENCE_SPECIES) {
+                const stepRatio = Number((stride.ratio / (stride.seconds * ART_FPS)).toFixed(6));
+                expect({ pose, stepRatio: animation.stepRatio }).toEqual({ pose, stepRatio });
+                expect({ pose, seconds: animation.frames.length / ART_FPS }).toEqual({ pose, seconds: stride.seconds });
+            }
+            // 같은 속도에서 한 칸을 넘기는 빠르기. 그림보다 빠르거나 절반보다 느리면 stepRatio를 몸 크기에 맞추지 않은 것이다.
+            const fps = stride.ratio / stride.seconds / ((animation.stepRatio ?? Number.NaN) * SIZE_RATIOS[species]);
+            expect({ pose, fps: Number(fps.toFixed(6)) <= ART_FPS && fps >= ART_FPS / 2 }).toEqual({ pose, fps: true });
         }
     });
 
     it("play each outro exactly as long as the simulation holds it", () => {
-        for (const [pose, expected] of Object.entries(OUTRO_SECONDS) as [PetPose, number][]) {
+        for (const [pose, expected] of (Object.entries(OUTRO_SECONDS) as [PetPose, number][]).filter(([pose]) => drawn(pose))) {
             const animation = manifest.poses[pose];
             const seconds = animation.outro.length / (animation.fps ?? Number.NaN);
             expect({ pose, seconds }).toEqual({ pose, seconds: expected });
@@ -210,11 +232,21 @@ describe("bundled sprites", () => {
     });
 
     it("settle down well within the shortest lounge", () => {
-        for (const pose of LOUNGE_POSES) {
+        for (const pose of LOUNGE_POSES.filter(drawn)) {
             const animation = manifest.poses[pose];
             const seconds = animation.intro.length / (animation.fps ?? Number.NaN);
             expect(seconds).toBeLessThan(LOUNGE_MIN_SECONDS / 2);
         }
+    });
+});
+
+describe("bundled sprite species", () => {
+    it("draw every move a rabbit makes, while a maltese has only the moves drawn so far", () => {
+        const optional: PetPose[] = ["run", "petted", ...FIDGET_POSES, ...LOUNGE_POSES, "poked", "crouch", "jump", "land"];
+        const listed = (species: PetSpecies) => optional.filter((pose) => Object.prototype.hasOwnProperty.call(BUNDLED[species].poses, pose));
+        expect(listed("rabbit")).toEqual(optional);
+        // src-tauri/src/pet/model/species.rs: 말티즈는 잔동작과 앉거나 눕는 자세를 하지 않는다. 쓰다듬기는 대기 그림으로 그린다.
+        expect(listed("maltese")).toEqual(["run", "poked", "crouch", "jump", "land"]);
     });
 });
 

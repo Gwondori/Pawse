@@ -3,6 +3,7 @@
 use rand::Rng;
 
 use crate::pet::model::pet::{Lounge, Outro};
+use crate::pet::model::species::Species;
 
 /// 초 단위 범위. 이 범위에서 균등 분포로 값을 뽑는다.
 #[derive(Debug, Clone, Copy)]
@@ -155,8 +156,8 @@ pub struct SimConfig {
     /// 뛰어오르기 전 웅크리는 시간과 착지 뒤 움츠렸다 일어서는 시간(초). sprite.json crouch, land의 칸 수 / fps로 맞춘다.
     pub crouch_seconds: f64,
     pub land_seconds: f64,
-    /// 화면에 그리는 몸 가로폭(point).
-    /// 그림이 흐려지지 않으려면 에셋의 몸 가로폭(px)이 이 값 x 화면 배율(레티나 2) 이상이어야 한다.
+    /// 화면에 그리는 토끼 몸 가로폭(point). 다른 종은 이 값의 Species::size_ratio배다. 걷기·달리기 속도와 펫 사이 거리도 이 값을 기준으로 한다.
+    /// 그림이 흐려지지 않으려면 에셋의 몸 가로폭(px)이 그 종의 몸 가로폭 x 화면 배율(레티나 2) 이상이어야 한다.
     pub body_size: f64,
     pub idle_time: SecondsRange,
     pub walk_time: SecondsRange,
@@ -206,6 +207,9 @@ pub struct SimConfig {
     pub rescue_margin: f64,
     /// 처음 실행할 때 데려오는 펫 수.
     pub initial_population: usize,
+    /// 앱을 켤 때와 저절로 놀러 올 때 이 종들 중에서 같은 확률로 고른다. 비어 있으면 모든 종에서 고른다.
+    /// 트레이 메뉴로는 종을 골라 데려온다.
+    pub visiting_species: Vec<Species>,
     /// 처음 실행할 때 데려오는 펫이 여럿이면 첫 펫 뒤로 이 간격(초)을 두고 한 마리씩 들어온다(등장 방법은 놀러 올 때와 같다).
     /// 들어올 자리가 다른 펫으로 다 막혀 있으면 빌 때까지 기다린다. 최대가 0이면 들어오지 않고 한꺼번에 바닥 위에서 떨어진다.
     pub founder_interval: SecondsRange,
@@ -272,6 +276,7 @@ impl Default for SimConfig {
             poked_seconds: 3.25,
             rescue_margin: 400.0,
             initial_population: 1,
+            visiting_species: Species::ALL.to_vec(),
             founder_interval: SecondsRange { min: 1.0, max: 3.0 },
             leap_in_rise_ratio: 0.75,
             spawn_drop_ratio: 1.0,

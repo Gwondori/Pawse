@@ -3,17 +3,19 @@
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use tauri::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Wry};
 
 use crate::habitat::adapter::PopulationListener;
 use crate::habitat::HabitatState;
+use crate::pet::model::species::Species;
 
 const TRAY_ID: &str = "main-tray";
-/// 메뉴와 로그에 쓰는 동물 이름. 그림 에셋(public/sprites)을 다른 동물로 바꾸면 함께 바꾼다.
-const PET_NAME: &str = "토끼";
-const MENU_ADOPT: &str = "adopt";
+/// 종을 고르는 데려오기 하위 메뉴의 이름.
+const MENU_ADOPT_LABEL: &str = "데려오기";
+/// 데려오기 하위 메뉴 항목 ID 접두어. 뒤에 Species::ALL 안의 순서가 붙는다.
+const MENU_ADOPT_PREFIX: &str = "adopt:";
 const MENU_SEND_AWAY: &str = "send-away";
 const MENU_SURFACES: &str = "surfaces";
 const MENU_SETTINGS: &str = "settings";
@@ -43,9 +45,16 @@ impl PopulationListener for TrayPopulation {
 
 /// 트레이 아이콘을 설치한다. 펫 수에 따라 메뉴를 바꾸는 데 쓰는 TrayPopulation을 반환한다.
 pub fn install(app: &AppHandle, state: Arc<HabitatState>, actions: TrayActions) -> tauri::Result<TrayPopulation> {
-    let adopt = MenuItem::with_id(app, MENU_ADOPT, format!("{} 데려오기", PET_NAME), true, None::<&str>)?;
+    // 데려오기 하위 메뉴에 종마다 항목을 하나씩 둔다.
+    let species_items = Species::ALL
+        .iter()
+        .enumerate()
+        .map(|(index, species)| MenuItem::with_id(app, format!("{}{}", MENU_ADOPT_PREFIX, index), species.name(), true, None::<&str>))
+        .collect::<tauri::Result<Vec<_>>>()?;
+    let species_refs: Vec<&dyn IsMenuItem<Wry>> = species_items.iter().map(|item| item as &dyn IsMenuItem<Wry>).collect();
+    let adopt = Submenu::with_items(app, MENU_ADOPT_LABEL, true, &species_refs)?;
     // 펫 수를 알기 전에는 꺼 둔다. 루프의 첫 틱이 펫 수를 알려 준다.
-    let send_away = MenuItem::with_id(app, MENU_SEND_AWAY, format!("{} 한 마리 돌려보내기", PET_NAME), false, None::<&str>)?;
+    let send_away = MenuItem::with_id(app, MENU_SEND_AWAY, "한 마리 돌려보내기", false, None::<&str>)?;
     let surfaces = CheckMenuItem::with_id(app, MENU_SURFACES, "발판 표시", true, state.show_surfaces.load(Ordering::Relaxed), None::<&str>)?;
     let settings = MenuItem::with_id(app, MENU_SETTINGS, "설정", true, None::<&str>)?;
     let log_viewer = MenuItem::with_id(app, MENU_LOG, "로그 뷰어", true, None::<&str>)?;
@@ -69,18 +78,23 @@ pub fn install(app: &AppHandle, state: Arc<HabitatState>, actions: TrayActions) 
 }
 
 fn handle_menu(app: &AppHandle, event: &MenuEvent, state: &HabitatState, surfaces_item: &CheckMenuItem<tauri::Wry>, actions: TrayActions) {
-    match event.id().as_ref()
+    let id = event.id().as_ref();
+    if let Some(species) = id.strip_prefix(MENU_ADOPT_PREFIX).and_then(|index| index.parse::<usize>().ok()).and_then(|index| Species::ALL.get(index).copied())
     {
-        MENU_ADOPT => match state.colony().adopt()
+        match state.colony().adopt(species)
         {
-            Some(id) => log::info!("{} {} 를 데려왔다.", PET_NAME, id),
-            None => log::warn!("모니터가 없어 {}를 데려오지 못했다.", PET_NAME),
-        },
+            Some(pet) => log::info!("{} {} 를 데려왔다.", species.name(), pet),
+            None => log::warn!("모니터가 없어 {}를 데려오지 못했다.", species.name()),
+        }
+        return;
+    }
+    match id
+    {
         // 가장 늦게 온 펫을 돌려보낸다. 펫 메뉴(pet_menu.rs)와 달리 고를 수 없으므로 정해진 순서를 쓴다.
         MENU_SEND_AWAY => match state.colony().send_away_newest()
         {
-            Some(id) => log::info!("{} {} 를 돌려보낸다.", PET_NAME, id),
-            None => log::info!("마지막 {}라 돌려보내지 않았다.", PET_NAME),
+            Some(pet) => log::info!("펫 {} 를 돌려보낸다.", pet),
+            None => log::info!("마지막 한 마리라 돌려보내지 않았다."),
         },
         MENU_SURFACES =>
         {

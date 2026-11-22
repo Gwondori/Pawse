@@ -1,6 +1,7 @@
 //! 펫 개체 모델.
 
 use crate::pet::model::coat::Coat;
+use crate::pet::model::species::Species;
 use crate::world::model::dto::SurfaceKey;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -117,6 +118,7 @@ pub enum Footing {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pet {
     pub id: u64,
+    pub species: Species,
     pub coat: Coat,
     pub x: f64,
     pub y: f64,

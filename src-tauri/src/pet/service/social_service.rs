@@ -140,7 +140,9 @@ impl SocialState {
             }
             let a = pets.iter().find(|pet| pet.id == first).unwrap();
             let b = pets.iter().find(|pet| pet.id == second).unwrap();
-            let greeting = matches!(a.behavior, Behavior::Idle | Behavior::Walk) && matches!(b.behavior, Behavior::Idle | Behavior::Walk) && distance >= spacing_service::separation(a, b, config) && distance <= config.body_size * config.social.greeting_ratio;
+            // 코 인사는 킁킁거리는 그림이 있는 종끼리만 한다.
+            let can_sniff = a.species.can_fidget(Fidget::Sniff) && b.species.can_fidget(Fidget::Sniff);
+            let greeting = can_sniff && matches!(a.behavior, Behavior::Idle | Behavior::Walk) && matches!(b.behavior, Behavior::Idle | Behavior::Walk) && distance >= spacing_service::separation(a, b, config) && distance <= config.body_size * config.social.greeting_ratio;
             let new = if greeting
             {
                 Some(Interaction { first, second, kind: InteractionKind::Greeting, left: config.fidget_seconds, expected: [a.behavior, b.behavior] })
@@ -181,7 +183,8 @@ impl SocialState {
         let distance = (first.x - second.x).abs();
         let kind = if let Behavior::Lounge(lounge @ (Lounge::Doze | Lounge::Sleep)) = second.behavior
         {
-            if !rng.gen_bool(config.social.nap_chance)
+            // 같은 자세로 쉬는 그림이 없는 종은 낮잠에 끼지 않는다.
+            if !first.species.can_lounge(lounge) || !rng.gen_bool(config.social.nap_chance)
             {
                 return None;
             }
@@ -254,7 +257,7 @@ impl SocialState {
         let y = surfaces.iter().find(|surface| surface.key == key)?.y;
         let top = y - config.body_size * (config.social.hop_height_ratio + config.head_area.top);
         let obstructed = surfaces.iter().any(|surface| surface.key != key && top < surface.y && surface.y < y && surface.spans.iter().any(|span| span.intersect(&corridor).is_some()));
-        if !fits(span, target_x, config.body_size / 2.0) || obstructed || pets.iter().any(|other| other.id != first.id && other.id != second.id && !other.is_held() && (other.y - y).abs() < config.body_size * config.head_area.top && other.x >= corridor.start - config.body_size && other.x <= corridor.end + config.body_size) || !rng.gen_bool(config.social.hop_chance)
+        if !fits(span, target_x, first.species.body_size(config) / 2.0) || obstructed || pets.iter().any(|other| other.id != first.id && other.id != second.id && !other.is_held() && (other.y - y).abs() < config.body_size * config.head_area.top && other.x >= corridor.start - config.body_size && other.x <= corridor.end + config.body_size) || !rng.gen_bool(config.social.hop_chance)
         {
             return None;
         }
@@ -289,7 +292,7 @@ impl SocialState {
             }
             InteractionKind::Follow { walking_leader } =>
             {
-                let gap = config.body_size * config.social.follow_gap_ratio;
+                let gap = follow_gap(first, second, config);
                 let facing = toward(first.x, second.x);
                 if (first.x - second.x).abs() <= gap || first.x == second.x - facing.sign() * gap
                 {
@@ -306,7 +309,8 @@ impl SocialState {
                 let (_, span) = shared.unwrap();
                 let (chaser_pet, target) = if chaser == first.id { (first, second) } else { (second, first) };
                 let facing = toward(chaser_pet.x, target.x);
-                let margin = config.body_size / 2.0;
+                // 둘 다 같은 구간 안에 있어야 하므로 큰 몸 기준으로 본다.
+                let margin = first.species.body_size(config).max(second.species.body_size(config)) / 2.0;
                 let next = target.x + facing.sign() * lifecycle_service::run_speed(config) * dt;
                 tag_left -= dt;
                 if !fits(span, next, margin) || tag_left <= 0.0
@@ -406,18 +410,19 @@ impl SocialState {
         let second = pets.iter().find(|pet| pet.id == interaction.second)?;
         match interaction.kind
         {
-            InteractionKind::Follow { .. } => Some(second.x - toward(first.x, second.x).sign() * config.body_size * config.social.follow_gap_ratio),
+            InteractionKind::Follow { .. } => Some(second.x - toward(first.x, second.x).sign() * follow_gap(first, second, config)),
             InteractionKind::Nap { offset, .. } => Some(second.x + offset),
             _ => None,
         }
     }
 
-    /// 뛰어넘기마다 출발점부터 착지점까지(양쪽에 몸 절반 여유)를 예약한다. 참여하지 않는 개체는 이 구간에 들어오거나 착지하지 못한다.
-    pub fn reservations(&self, config: &SimConfig) -> Vec<Reservation> {
+    /// 뛰어넘기마다 출발점부터 착지점까지(양쪽에 뛰는 개체의 몸 절반 여유)를 예약한다. 참여하지 않는 개체는 이 구간에 들어오거나 착지하지 못한다.
+    pub fn reservations(&self, pets: &[Pet], config: &SimConfig) -> Vec<Reservation> {
         self.interactions.iter().filter_map(|interaction| {
             if let InteractionKind::Hop { target_x, origin_x, surface } = interaction.kind
             {
-                let margin = config.body_size / 2.0;
+                let hopper = pets.iter().find(|pet| pet.id == interaction.first)?;
+                let margin = hopper.species.body_size(config) / 2.0;
                 Some(Reservation { participants: [interaction.first, interaction.second], surface, span: Span::new(origin_x.min(target_x) - margin, origin_x.max(target_x) + margin) })
             }
             else
@@ -444,6 +449,11 @@ fn toward(from: f64, to: f64) -> Facing {
 }
 
 /// x에서 양옆으로 margin만큼이 모두 구간 안에 들어가는지 반환한다.
+/// 따라가는 개체가 앞 개체 뒤에 멈추는 거리. 몸이 큰 종끼리는 follow_gap_ratio보다 몸 간격이 넓을 수 있으므로 그보다 가까이 가지 않는다.
+fn follow_gap(first: &Pet, second: &Pet, config: &SimConfig) -> f64 {
+    (config.body_size * config.social.follow_gap_ratio).max(spacing_service::separation(first, second, config))
+}
+
 fn fits(span: Span, x: f64, margin: f64) -> bool {
     span.start + margin <= x && x <= span.end - margin
 }

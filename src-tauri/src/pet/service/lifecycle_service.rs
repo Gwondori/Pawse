@@ -2,36 +2,38 @@
 
 use rand::Rng;
 
-use crate::pet::model::coat::{Coat, CoatPattern, FurColor};
+use crate::pet::model::coat::Coat;
 use crate::pet::model::config::SimConfig;
 use crate::pet::model::pet::{Behavior, Facing, Footing, Pet};
+use crate::pet::model::species::Species;
 use crate::pet::service::behavior_service;
 use crate::utils::geometry::{Rect, Span};
 use crate::world::model::dto::{MonitorArea, Surface, SurfaceKey};
 
-/// 화면에서 몸이 차지하는 영역(전역 point)을 반환한다. 발 위치가 아랫변 중앙이다.
+/// 화면에서 몸이 차지하는 영역(전역 point)을 반환한다. 발 위치가 아랫변 중앙이다. 크기와 높이는 종마다 다르다.
 pub fn body_rect(pet: &Pet, config: &SimConfig) -> Rect {
-    let size = config.body_size;
-    Rect::new(pet.x - size / 2.0, pet.y - size, size, size)
+    let size = pet.species.body_size(config);
+    let height = pet.species.body_height(config);
+    Rect::new(pet.x - size / 2.0, pet.y - height, size, height)
 }
 
-/// 발판 구간에서 몸 전체가 올라서는 발 위치(x) 범위. 양 끝에서 몸 절반씩 안쪽이다.
+/// 발판 구간에서 몸 가로폭이 size인 몸 전체가 올라서는 발 위치(x) 범위. 양 끝에서 몸 절반씩 안쪽이다.
 /// 구간이 몸보다 좁으면 구간 가운데 한 점이다.
-pub fn standing_span(span: Span, config: &SimConfig) -> Span {
-    let margin = (config.body_size / 2.0).min(span.width() / 2.0);
+pub fn standing_span(span: Span, size: f64) -> Span {
+    let margin = (size / 2.0).min(span.width() / 2.0);
     Span::new(span.start + margin, span.end - margin)
 }
 
-/// 머리(귀 포함)가 차지하는 영역(전역 point). 바라보는 쪽이 앞이다.
+/// 머리(귀 포함)가 차지하는 영역(전역 point). 바라보는 쪽이 앞이다. 머리 모양은 종마다 다르다.
 pub fn head_rect(pet: &Pet, config: &SimConfig) -> Rect {
-    let size = config.body_size;
-    let head = &config.head_area;
+    let size = pet.species.body_size(config);
+    let head = pet.species.head_area(config);
     let front = pet.x + pet.facing.sign() * head.front * size;
     let back = pet.x - pet.facing.sign() * head.back * size;
     Rect::new(front.min(back), pet.y - head.top * size, (front - back).abs(), (head.top - head.bottom) * size)
 }
 
-/// 걷는 속도(point/s). 보폭이 몸 크기에 비례하므로 발이 바닥에서 미끄러지지 않는다.
+/// 걷는 속도(point/s). 모든 종이 같다. 보폭이 몸 크기 설정(body_size)에 비례하므로 크기를 바꿔도 발이 바닥에서 미끄러지지 않는다.
 pub fn walk_speed(config: &SimConfig) -> f64 {
     stride_speed(config, config.walk_stride_ratio, config.walk_cycle_seconds)
 }
@@ -56,14 +58,14 @@ fn stride_speed(config: &SimConfig, stride_ratio: f64, cycle_seconds: f64) -> f6
 /// 임의 모니터의 화면 아래쪽에 나타나 떨어지는 펫을 만든다. 앱을 켤 때와 트레이로 데려올 때 쓴다.
 /// 나타나는 x 아래의 바닥이나 Dock 중 높은 쪽에서 spawn_drop_ratio만큼 위에 둔다. 창 윗변은 보지 않는다(떨어지다 걸리면 그 위에 선다).
 /// 발판을 아직 모르면 작업 영역 아랫변을 기준으로 한다. 몸이 화면 밖으로 걸치지 않도록 양옆으로 몸 절반씩 비운다.
-pub fn spawn_founder(id: u64, monitors: &[MonitorArea], surfaces: &[Surface], config: &SimConfig, rng: &mut impl Rng) -> Option<Pet> {
+pub fn spawn_founder(id: u64, species: Species, monitors: &[MonitorArea], surfaces: &[Surface], config: &SimConfig, rng: &mut impl Rng) -> Option<Pet> {
     if monitors.is_empty()
     {
         return None;
     }
     let monitor = &monitors[rng.gen_range(0..monitors.len())];
     let span = monitor.work.horizontal_span();
-    let x = random_x(standing_span(span, config), rng);
+    let x = random_x(standing_span(span, species.body_size(config)), rng);
     let base_y = surfaces
         .iter()
         .filter(|surface| matches!(surface.key, SurfaceKey::Ground(index) if index == monitor.index) || surface.key == SurfaceKey::Dock)
@@ -73,7 +75,8 @@ pub fn spawn_founder(id: u64, monitors: &[MonitorArea], surfaces: &[Surface], co
         .unwrap_or_else(|| monitor.work.bottom());
     Some(Pet {
         id,
-        coat: random_coat(rng),
+        species,
+        coat: random_coat(species, rng),
         x,
         y: base_y - config.body_size * config.spawn_drop_ratio,
         facing: random_facing(rng),
@@ -135,14 +138,15 @@ impl Entrance {
     }
 }
 
-/// 지금 쓸 수 있는 등장 방법을 모두 모은다. 다른 펫과 겹치는지는 보지 않는다(is_clear로 거른다).
+/// species가 지금 쓸 수 있는 등장 방법을 모두 모은다. 다른 펫과 겹치는지는 보지 않는다(is_clear로 거른다).
 /// 바깥쪽 끝은 그 너머(몸 중심 높이)가 어느 모니터에도 들지 않는 곳이다. 같은 높이로 붙은 모니터 사이 경계나 옆 Dock 뒤에서는 나오지 않는다.
 /// - 걸어 들어오기: 바깥쪽 끝에 닿은 발판 구간 끝마다 하나. 걷는 속도가 0이면 없다.
 /// - 뛰어 들어오기: 모니터 양 끝마다, 그 끝에서 jump_reach 안에 몸이 다 올라설 자리가 있는 창이나 Dock 구간마다 하나. 바닥은 걸어 들어오므로 뺀다.
 /// - Dock 뒤에서 솟기: Dock 구간마다 하나. Dock 위 자리는 무작위이고, 그 아래(뒤)에 받쳐 줄 발판이 있어야 한다.
 /// - 위에서 떨어지기: 임의 모니터 작업 영역 윗변의 무작위 자리 하나.
-pub fn entrances(monitors: &[MonitorArea], surfaces: &[Surface], config: &SimConfig, rng: &mut impl Rng) -> Vec<Entrance> {
-    let half = config.body_size / 2.0;
+pub fn entrances(monitors: &[MonitorArea], surfaces: &[Surface], species: Species, config: &SimConfig, rng: &mut impl Rng) -> Vec<Entrance> {
+    let size = species.body_size(config);
+    let half = size / 2.0;
     let outside = |x: f64, y: f64| !monitors.iter().any(|monitor| monitor.bounds.contains(x, y - half));
     let mut found = Vec::new();
     if walk_speed(config) > 0.0
@@ -172,7 +176,7 @@ pub fn entrances(monitors: &[MonitorArea], surfaces: &[Surface], config: &SimCon
                 {
                     for span in &surface.spans
                     {
-                        let target_x = standing_span(*span, config).clamp(edge + inward * half);
+                        let target_x = standing_span(*span, size).clamp(edge + inward * half);
                         if (target_x - edge).abs() <= config.jump_reach && monitor.bounds.contains(target_x, surface.y - half)
                         {
                             found.push(Entrance::Leap { x, target_x, target_y: surface.y });
@@ -186,7 +190,7 @@ pub fn entrances(monitors: &[MonitorArea], surfaces: &[Surface], config: &SimCon
     {
         for span in &dock.spans
         {
-            let x = random_x(standing_span(*span, config), rng);
+            let x = random_x(standing_span(*span, size), rng);
             let behind = surfaces
                 .iter()
                 .filter(|surface| surface.key != SurfaceKey::Dock && surface.y > dock.y && surface.span_at(x).is_some())
@@ -200,22 +204,28 @@ pub fn entrances(monitors: &[MonitorArea], surfaces: &[Surface], config: &SimCon
     if !monitors.is_empty()
     {
         let monitor = &monitors[rng.gen_range(0..monitors.len())];
-        found.push(Entrance::Drop { x: random_x(standing_span(monitor.work.horizontal_span(), config), rng), y: monitor.work.top() });
+        found.push(Entrance::Drop { x: random_x(standing_span(monitor.work.horizontal_span(), size), rng), y: monitor.work.top() });
     }
     found
 }
 
-/// 등장하는 자리가 다른 펫과 겹치지 않는지 확인한다(잡혀 있는 펫은 보지 않는다).
+/// species가 등장하는 자리가 다른 펫과 겹치지 않는지 확인한다(잡혀 있는 펫은 보지 않는다).
 /// 걸어 들어오는 길(화면 밖 자리부터 몸이 다 들어설 때까지), 뛰어 내려앉을 자리, Dock 뒤와 위 자리에 다른 펫이 있으면 막힌 것이다.
-/// 위에서 떨어지는 펫은 착지할 때 비어 있는 자리로 비켜 앉으므로 늘 비어 있다.
-pub fn is_clear(entrance: &Entrance, pets: &[Pet], config: &SimConfig) -> bool {
-    let size = config.body_size;
-    let occupied = |x: f64, y: f64, reach: f64| pets.iter().any(|pet| !pet.is_held() && (pet.y - y).abs() < size && (pet.x - x).abs() < reach);
+/// 두 몸 가로폭의 평균보다 가까우면 겹친 것으로 본다. 위에서 떨어지는 펫은 착지할 때 비어 있는 자리로 비켜 앉으므로 늘 비어 있다.
+pub fn is_clear(entrance: &Entrance, species: Species, pets: &[Pet], config: &SimConfig) -> bool {
+    let size = species.body_size(config);
+    // path는 몸 중심이 지나가는 길의 절반 길이다.
+    let occupied = |x: f64, y: f64, path: f64| {
+        pets.iter().any(|pet| {
+            let reach = (size + pet.species.body_size(config)) / 2.0;
+            !pet.is_held() && (pet.y - y).abs() < reach && (pet.x - x).abs() < reach + path
+        })
+    };
     match *entrance
     {
-        Entrance::Walk { x, y, facing, .. } => !occupied(x + facing.sign() * size / 2.0, y, size * 1.5),
-        Entrance::Leap { target_x, target_y, .. } => !occupied(target_x, target_y, size),
-        Entrance::DockPop { x, y, dock_y, .. } => !occupied(x, y, size) && !occupied(x, dock_y, size),
+        Entrance::Walk { x, y, facing, .. } => !occupied(x + facing.sign() * size / 2.0, y, size / 2.0),
+        Entrance::Leap { target_x, target_y, .. } => !occupied(target_x, target_y, 0.0),
+        Entrance::DockPop { x, y, dock_y, .. } => !occupied(x, y, 0.0) && !occupied(x, dock_y, 0.0),
         Entrance::Drop { .. } => true,
     }
 }
@@ -241,10 +251,11 @@ pub fn pick_entrance(entrances: &[Entrance], rng: &mut impl Rng) -> Option<Entra
 
 /// 고른 방법으로 등장하는 펫을 만든다. 걸어 들어오거나 뛰어 들어오는 동안은 드나드는 펫(Behavior::Enter)이라 마우스와 다른 펫에 반응하지 않는다.
 /// Dock 뒤에서 솟는 펫은 Dock 뒤에서 웅크린 채로 시작하고, 위에서 떨어지는 펫은 보통 펫처럼 떨어진다.
-pub fn spawn_entering(id: u64, entrance: Entrance, config: &SimConfig, rng: &mut impl Rng) -> Pet {
+pub fn spawn_entering(id: u64, species: Species, entrance: Entrance, config: &SimConfig, rng: &mut impl Rng) -> Pet {
     let mut pet = Pet {
         id,
-        coat: random_coat(rng),
+        species,
+        coat: random_coat(species, rng),
         x: 0.0,
         y: 0.0,
         facing: random_facing(rng),
@@ -301,7 +312,7 @@ fn random_x(span: Span, rng: &mut impl Rng) -> f64 {
 /// 떠나는 펫이 달려갈 방향. 몸 중심 높이에서 이어 붙은 화면들의 가로 범위를 구해, 그 범위의 가까운 쪽 끝으로 간다.
 /// 높이가 같은 모니터가 나란히 있으면 사이 경계를 넘어 바깥쪽 끝까지 간다.
 pub fn exit_facing(pet: &Pet, monitors: &[MonitorArea], config: &SimConfig) -> Facing {
-    let y = pet.y - config.body_size / 2.0;
+    let y = pet.y - pet.species.body_height(config) / 2.0;
     let mut spans: Vec<_> = monitors.iter().filter(|monitor| monitor.bounds.contains_y(y)).map(|monitor| monitor.bounds.horizontal_span()).collect();
     spans.sort_by(|a, b| a.start.total_cmp(&b.start));
     let mut merged: Vec<(f64, f64)> = Vec::new();
@@ -327,8 +338,9 @@ pub fn has_left(pet: &Pet, monitors: &[MonitorArea], config: &SimConfig) -> bool
     pet.departing && !monitors.iter().any(|monitor| body.intersects(&monitor.bounds))
 }
 
-fn random_coat(rng: &mut impl Rng) -> Coat {
-    Coat { color: pick(&FurColor::ALL, rng), pattern: pick(&CoatPattern::ALL, rng) }
+fn random_coat(species: Species, rng: &mut impl Rng) -> Coat {
+    let (colors, patterns) = species.coats();
+    Coat { color: pick(colors, rng), pattern: pick(patterns, rng) }
 }
 
 fn pick<T: Copy>(items: &[T], rng: &mut impl Rng) -> T {
@@ -349,6 +361,7 @@ fn random_facing(rng: &mut impl Rng) -> Facing {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pet::model::coat::{CoatPattern, FurColor};
     use crate::utils::geometry::Span;
     use rand::rngs::StdRng;
     use rand::SeedableRng;
@@ -364,6 +377,7 @@ mod tests {
     fn standing(x: f64, y: f64) -> Pet {
         Pet {
             id: 1,
+            species: Species::Rabbit,
             coat: Coat { color: FurColor::White, pattern: CoatPattern::Solid },
             x,
             y,
@@ -384,7 +398,7 @@ mod tests {
         let mut rng = StdRng::seed_from_u64(3);
         for id in 0..20
         {
-            let pet = spawn_founder(id, &monitors, &surfaces, &config, &mut rng).unwrap();
+            let pet = spawn_founder(id, Species::Rabbit, &monitors, &surfaces, &config, &mut rng).unwrap();
             assert_eq!(pet.y, 800.0 - config.body_size);
             assert!(pet.x >= config.body_size / 2.0 && pet.x <= 1000.0 - config.body_size / 2.0, "{}", pet.x);
             assert!(matches!(pet.footing, Footing::Airborne { .. }));
@@ -398,7 +412,7 @@ mod tests {
         // Dock이 모니터 전체 너비를 덮으면 어디에 나타나든 Dock 위다.
         let surfaces = [ground(0, 800.0, Span::new(0.0, 1000.0)), Surface { key: SurfaceKey::Dock, y: 730.0, spans: vec![Span::new(0.0, 1000.0)] }];
         let mut rng = StdRng::seed_from_u64(3);
-        let pet = spawn_founder(1, &monitors, &surfaces, &config, &mut rng).unwrap();
+        let pet = spawn_founder(1, Species::Rabbit, &monitors, &surfaces, &config, &mut rng).unwrap();
         assert_eq!(pet.y, 730.0 - config.body_size);
     }
 
@@ -408,7 +422,7 @@ mod tests {
         let monitors = [monitor(0, 0.0, 800.0)];
         let surfaces = [ground(0, 800.0, Span::new(0.0, 1000.0)), ground(1, 300.0, Span::new(0.0, 1000.0)), Surface { key: SurfaceKey::Window(5), y: 200.0, spans: vec![Span::new(0.0, 1000.0)] }];
         let mut rng = StdRng::seed_from_u64(3);
-        let pet = spawn_founder(1, &monitors, &surfaces, &config, &mut rng).unwrap();
+        let pet = spawn_founder(1, Species::Rabbit, &monitors, &surfaces, &config, &mut rng).unwrap();
         assert_eq!(pet.y, 800.0 - config.body_size);
     }
 
@@ -417,9 +431,9 @@ mod tests {
         let config = SimConfig::default();
         let monitors = [monitor(0, 0.0, 800.0)];
         let mut rng = StdRng::seed_from_u64(3);
-        let pet = spawn_founder(1, &monitors, &[], &config, &mut rng).unwrap();
+        let pet = spawn_founder(1, Species::Rabbit, &monitors, &[], &config, &mut rng).unwrap();
         assert_eq!(pet.y, 725.0 - config.body_size);
-        assert!(spawn_founder(1, &[], &[], &config, &mut rng).is_none());
+        assert!(spawn_founder(1, Species::Rabbit, &[], &[], &config, &mut rng).is_none());
     }
 
     #[test]
@@ -464,7 +478,7 @@ mod tests {
     }
 
     fn all_entrances(monitors: &[MonitorArea], surfaces: &[Surface]) -> Vec<Entrance> {
-        entrances(monitors, surfaces, &SimConfig::default(), &mut StdRng::seed_from_u64(3))
+        entrances(monitors, surfaces, Species::Rabbit, &SimConfig::default(), &mut StdRng::seed_from_u64(3))
     }
 
     #[test]
@@ -504,7 +518,7 @@ mod tests {
         // 오른쪽 끝 너머에서 가까운 창의 몸이 다 올라서는 자리 중 끝에 가장 가까운 곳으로 뛴다. 먼 창과 바닥은 대상이 아니다.
         assert_eq!(leaps, vec![Entrance::Leap { x: 1000.0 + half, target_x: 990.0 - half, target_y: 300.0 }]);
         let no_leap = SimConfig { leap_in_rise_ratio: 0.0, ..SimConfig::default() };
-        assert!(entrances(&[monitor(0, 0.0, 800.0)], &surfaces, &no_leap, &mut StdRng::seed_from_u64(3)).iter().all(|entrance| entrance.kind() != EntranceKind::Leap));
+        assert!(entrances(&[monitor(0, 0.0, 800.0)], &surfaces, Species::Rabbit, &no_leap, &mut StdRng::seed_from_u64(3)).iter().all(|entrance| entrance.kind() != EntranceKind::Leap));
     }
 
     #[test]
@@ -538,16 +552,36 @@ mod tests {
     fn a_way_in_next_to_another_pet_is_blocked() {
         let config = SimConfig::default();
         let walk_in = Entrance::Walk { surface: SurfaceKey::Ground(0), x: -40.0, y: 725.0, facing: Facing::Right };
-        assert!(!is_clear(&walk_in, &[standing(60.0, 725.0)], &config));
-        assert!(is_clear(&walk_in, &[standing(200.0, 725.0)], &config));
+        assert!(!is_clear(&walk_in, Species::Rabbit, &[standing(60.0, 725.0)], &config));
+        assert!(is_clear(&walk_in, Species::Rabbit, &[standing(200.0, 725.0)], &config));
         // 다른 높이(창 위)의 펫은 걸어 들어오는 길을 막지 않는다.
-        assert!(is_clear(&walk_in, &[standing(60.0, 300.0)], &config));
+        assert!(is_clear(&walk_in, Species::Rabbit, &[standing(60.0, 300.0)], &config));
         let leap = Entrance::Leap { x: 1040.0, target_x: 950.0, target_y: 300.0 };
-        assert!(!is_clear(&leap, &[standing(960.0, 300.0)], &config));
+        assert!(!is_clear(&leap, Species::Rabbit, &[standing(960.0, 300.0)], &config));
         let mut held = standing(960.0, 300.0);
         held.footing = Footing::Held { dx: 0.0, dy: 0.0 };
-        assert!(is_clear(&leap, &[held], &config));
-        assert!(is_clear(&Entrance::Drop { x: 500.0, y: 25.0 }, &[standing(500.0, 25.0)], &config));
+        assert!(is_clear(&leap, Species::Rabbit, &[held], &config));
+        assert!(is_clear(&Entrance::Drop { x: 500.0, y: 25.0 }, Species::Rabbit, &[standing(500.0, 25.0)], &config));
+    }
+
+    #[test]
+    fn a_larger_species_takes_more_room() {
+        let config = SimConfig::default();
+        let mut maltese = standing(500.0, 725.0);
+        maltese.species = Species::Maltese;
+        let body = body_rect(&maltese, &config);
+        assert_eq!(body.width, Species::Maltese.body_size(&config));
+        assert!(body.width > config.body_size);
+        // 양 끝에서 몸 절반씩 안쪽에 서므로 몸이 클수록 설 수 있는 범위가 좁다.
+        let span = Span::new(0.0, 1000.0);
+        assert!(standing_span(span, body.width).width() < standing_span(span, config.body_size).width());
+        // 토끼는 내려앉을 수 있지만 말티즈에게는 좁은 자리.
+        let rabbit_reach = config.body_size;
+        let mixed_reach = (config.body_size + body.width) / 2.0;
+        let leap = Entrance::Leap { x: 1040.0, target_x: 950.0, target_y: 300.0 };
+        let neighbor = [standing(950.0 - (rabbit_reach + mixed_reach) / 2.0, 300.0)];
+        assert!(is_clear(&leap, Species::Rabbit, &neighbor, &config));
+        assert!(!is_clear(&leap, Species::Maltese, &neighbor, &config));
     }
 
     #[test]
@@ -564,19 +598,19 @@ mod tests {
     fn spawned_pets_start_the_way_their_entrance_says() {
         let config = SimConfig::default();
         let mut rng = StdRng::seed_from_u64(3);
-        let walker = spawn_entering(1, Entrance::Walk { surface: SurfaceKey::Ground(0), x: -40.0, y: 725.0, facing: Facing::Right }, &config, &mut rng);
+        let walker = spawn_entering(1, Species::Rabbit, Entrance::Walk { surface: SurfaceKey::Ground(0), x: -40.0, y: 725.0, facing: Facing::Right }, &config, &mut rng);
         assert_eq!((walker.behavior, walker.footing, walker.x, walker.y, walker.facing), (Behavior::Enter, Footing::Grounded { surface: SurfaceKey::Ground(0) }, -40.0, 725.0, Facing::Right));
         assert!(walker.is_passing());
 
-        let leaper = spawn_entering(2, Entrance::Leap { x: 1040.0, target_x: 950.0, target_y: 300.0 }, &config, &mut rng);
+        let leaper = spawn_entering(2, Species::Rabbit, Entrance::Leap { x: 1040.0, target_x: 950.0, target_y: 300.0 }, &config, &mut rng);
         assert_eq!((leaper.behavior, leaper.facing, leaper.x, leaper.y), (Behavior::Enter, Facing::Left, 1040.0, 300.0));
         assert!(matches!(leaper.footing, Footing::Airborne { vx, vy } if vx < 0.0 && vy < 0.0), "{:?}", leaper.footing);
 
-        let popper = spawn_entering(3, Entrance::DockPop { surface: SurfaceKey::Ground(0), x: 500.0, y: 800.0, dock_y: 740.0 }, &config, &mut rng);
+        let popper = spawn_entering(3, Species::Rabbit, Entrance::DockPop { surface: SurfaceKey::Ground(0), x: 500.0, y: 800.0, dock_y: 740.0 }, &config, &mut rng);
         assert_eq!(popper.footing, Footing::Grounded { surface: SurfaceKey::Ground(0) });
         assert!(matches!(popper.behavior, Behavior::Crouch(launch) if launch.vx == 0.0 && launch.vy < 0.0), "{:?}", popper.behavior);
 
-        let dropper = spawn_entering(4, Entrance::Drop { x: 500.0, y: 25.0 }, &config, &mut rng);
+        let dropper = spawn_entering(4, Species::Rabbit, Entrance::Drop { x: 500.0, y: 25.0 }, &config, &mut rng);
         assert_eq!((dropper.behavior, dropper.footing, dropper.x, dropper.y), (Behavior::Idle, Footing::Airborne { vx: 0.0, vy: 0.0 }, 500.0, 25.0));
         assert!(!dropper.is_passing());
     }

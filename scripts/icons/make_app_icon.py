@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make the app icon source from the pet's idle pose.
 
-Takes the first frame of the `idle` pose in public/sprites/sprite.json, crops it to the drawing,
+Takes the first frame of the `idle` pose in public/sprites/rabbit/sprite.json, crops it to the drawing,
 centres it on a transparent square with a small margin and scales it to the icon source size.
 The drawing itself is not changed; scaling uses premultiplied alpha so the edges keep their colour.
 Requires Python 3 with Pillow:
@@ -25,7 +25,7 @@ log = logging.getLogger("make_app_icon")
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--manifest", default="public/sprites/sprite.json", help="sprite settings of the pet")
+    parser.add_argument("--manifest", default="public/sprites/rabbit/sprite.json", help="sprite settings of the pet")
     parser.add_argument("--pose", default="idle", help="pose whose first frame becomes the icon")
     parser.add_argument("--out", default="src-tauri/icons/app-icon.png", help="icon source to write")
     parser.add_argument("--size", type=int, default=1024, help="side of the square icon source (px)")

@@ -1,30 +1,65 @@
 import type { PetFrame } from "./motion";
-import { cellOrigin, frameAt, parseManifest, SPRITE_BASE_URL, SPRITE_MANIFEST_URL, type SpriteManifest } from "./spriteManifest";
-import type { PetPose } from "../../types/overlay";
+import { cellOrigin, frameAt, parseManifest, PET_SPECIES, spriteFolderUrl, spriteManifestUrl, type SpriteManifest } from "./spriteManifest";
+import type { PetPose, PetSpecies } from "../../types/overlay";
 
 const JSON_CONTENT_TYPE = "application/json";
 
-// 스프라이트 에셋을 불러와 무대를 만든다. 에셋이 없으면 null을 돌려주고, 계약을 어기면 예외를 던진다.
+// 한 종의 그림. 설정과 시트 이름별 이미지이다.
+export interface SpeciesSprites {
+    manifest: SpriteManifest;
+    images: Map<string, CanvasImageSource>;
+}
+
+// 종마다 스프라이트 에셋을 불러와 무대를 만든다.
+// 에셋이 없거나 계약을 어긴 종은 빼고 이유를 로그에 남긴다. 그 종은 대체 그래픽으로 그린다(SpriteStage.covers).
+// 불러온 종이 하나도 없으면 null을 돌려준다.
 export async function loadSpriteStage(canvas: HTMLCanvasElement): Promise<SpriteStage | null> {
-    const response = await fetch(SPRITE_MANIFEST_URL);
+    const loaded = await Promise.all(
+        PET_SPECIES.map(async (species) => {
+            try {
+                const sprites = await loadSpecies(species);
+                if (!sprites) {
+                    console.info(`스프라이트 에셋이 없는 종: ${species}`);
+                }
+                return [species, sprites] as const;
+            } catch (error) {
+                console.warn(`스프라이트 에셋을 불러오지 못한 종: ${species}: ${String(error)}`);
+                return [species, null] as const;
+            }
+        }),
+    );
+    const art = new Map<PetSpecies, SpeciesSprites>();
+    for (const [species, sprites] of loaded) {
+        if (sprites) {
+            art.set(species, sprites);
+        }
+    }
+    if (art.size === 0) {
+        return null;
+    }
+    const context = canvas.getContext("2d");
+    if (!context) {
+        throw new Error("스프라이트 캔버스의 2D 컨텍스트를 만들지 못했다");
+    }
+    return new SpriteStage(context, art);
+}
+
+// 한 종의 설정과 시트를 불러온다. 설정 파일이 없으면 null이고, 계약을 어기면 예외를 던진다.
+async function loadSpecies(species: PetSpecies): Promise<SpeciesSprites | null> {
+    const response = await fetch(spriteManifestUrl(species));
     // 개발 서버는 없는 파일 요청에 index.html을 돌려줄 수 있으므로 형식으로 확인한다.
     if (!response.ok || !response.headers.get("content-type")?.includes(JSON_CONTENT_TYPE)) {
         return null;
     }
     const manifest = parseManifest(await response.json());
-    const images = await loadSheets(manifest);
-    const context = canvas.getContext("2d");
-    if (!context) {
-        throw new Error("스프라이트 캔버스의 2D 컨텍스트를 만들지 못했다");
-    }
-    return new SpriteStage(context, manifest, images);
+    return { manifest, images: await loadSheets(species, manifest) };
 }
 
-async function loadSheets(manifest: SpriteManifest): Promise<Map<string, CanvasImageSource>> {
+async function loadSheets(species: PetSpecies, manifest: SpriteManifest): Promise<Map<string, CanvasImageSource>> {
     const entries = await Promise.all(
         Object.entries(manifest.sheets).map(async ([name, sheet]) => {
             const image = new Image();
-            image.src = `${SPRITE_BASE_URL}${sheet.url}`;
+            image.src = `${spriteFolderUrl(species)}${sheet.url}`;
             await image.decode();
             const width = sheet.columns * sheet.cellWidth;
             const height = sheet.rows * sheet.cellHeight;
@@ -50,25 +85,32 @@ interface ActorState {
     outroStartedAt: number | null;
 }
 
-// 하나의 2D 캔버스에 여러 개체를 스프라이트로 그린다.
+// 하나의 2D 캔버스에 여러 개체를 스프라이트로 그린다. 개체마다 제 종의 그림을 쓴다.
 export class SpriteStage {
     private readonly actors = new Map<number, ActorState>();
     private clock = 0;
 
-    constructor(private readonly context: CanvasRenderingContext2D, private readonly manifest: SpriteManifest, private readonly images: Map<string, CanvasImageSource>) {}
+    constructor(private readonly context: CanvasRenderingContext2D, private readonly art: Map<PetSpecies, SpeciesSprites>) {}
+
+    // 이 종의 그림이 있는지. 없는 종은 그리지 않으므로 호출한 쪽이 대체 그래픽으로 그린다.
+    covers(species: PetSpecies): boolean {
+        return this.art.has(species);
+    }
 
     // 그리고 있는 개체가 있는지. 있으면 가만히 있어도 idle 동작이 있어 계속 그린다.
     hasActors(): boolean {
         return this.actors.size > 0;
     }
 
+    // 그림이 있는 종의 개체만 그린다.
     draw(frames: PetFrame[], ratio: number, elapsedSeconds: number): void {
+        const drawn = frames.filter((frame) => this.covers(frame.view.species));
         this.clock += elapsedSeconds;
-        this.sync(frames);
+        this.sync(drawn);
         this.clear();
         // 캔버스 크기를 바꾸면 컨텍스트 설정이 초기화되므로 매번 지정한다.
         this.context.imageSmoothingQuality = "high";
-        for (const frame of frames) {
+        for (const frame of drawn) {
             this.drawActor(frame, ratio);
         }
         this.context.setTransform(1, 0, 0, 1, 0, 0);
@@ -100,7 +142,7 @@ export class SpriteStage {
                 actor.poseStartedAt = this.clock;
                 actor.walked = 0;
                 actor.outroStartedAt = null;
-            } else if (this.manifest.poses[pose].stepRatio !== undefined) {
+            } else if (this.spritesOf(frame).manifest.poses[pose].stepRatio !== undefined) {
                 actor.walked += Math.abs(frame.x - actor.lastX);
             }
             if (!outro) {
@@ -120,10 +162,10 @@ export class SpriteStage {
     // 칸 안의 발 위치(anchor)를 개체의 발 위치에 맞추고, 방향 전환 정도(scaleX)만큼 좌우를 뒤집어 그린다.
     // 그림이 왼쪽을 보고 있으면 한 번 더 뒤집어 개체가 바라보는 쪽과 맞춘다.
     private drawActor(frame: PetFrame, ratio: number): void {
-        const { manifest } = this;
+        const { manifest, images } = this.spritesOf(frame);
         const animation = manifest.poses[frame.view.pose];
         const sheet = manifest.sheets[animation.sheet];
-        const image = this.images.get(animation.sheet);
+        const image = images.get(animation.sheet);
         const actor = this.actors.get(frame.view.id);
         if (!image || !actor) {
             return;
@@ -135,5 +177,14 @@ export class SpriteStage {
         const mirror = manifest.facing === "left" ? -1 : 1;
         this.context.setTransform(scale * frame.scaleX * mirror, 0, 0, scale, frame.x * ratio, frame.y * ratio);
         this.context.drawImage(image, sx, sy, sheet.cellWidth, sheet.cellHeight, -animation.anchorX, -animation.anchorY, sheet.cellWidth, sheet.cellHeight);
+    }
+
+    // draw가 그림이 있는 종의 개체만 넘기므로 항상 있다.
+    private spritesOf(frame: PetFrame): SpeciesSprites {
+        const sprites = this.art.get(frame.view.species);
+        if (!sprites) {
+            throw new Error(`그림이 없는 종의 개체를 그리려 했다: ${frame.view.species}`);
+        }
+        return sprites;
     }
 }

@@ -1,9 +1,21 @@
-import type { PetPose } from "../../types/overlay";
+import type { PetPose, PetSpecies } from "../../types/overlay";
 
 // docs/sprite-contract.md 에 정리한 스프라이트 에셋 계약.
 
-export const SPRITE_BASE_URL = "/sprites/";
-export const SPRITE_MANIFEST_URL = `${SPRITE_BASE_URL}sprite.json`;
+const SPRITE_BASE_URL = "/sprites/";
+const MANIFEST_FILE = "sprite.json";
+
+// 그림을 불러올 종. 종마다 public/sprites/<종>/ 폴더에 sprite.json과 시트가 있다.
+export const PET_SPECIES: PetSpecies[] = ["rabbit", "maltese"];
+
+// 종의 그림 폴더. sprite.json의 시트 url은 이 폴더 기준이다.
+export function spriteFolderUrl(species: PetSpecies): string {
+    return `${SPRITE_BASE_URL}${species}/`;
+}
+
+export function spriteManifestUrl(species: PetSpecies): string {
+    return `${spriteFolderUrl(species)}${MANIFEST_FILE}`;
+}
 
 // 반드시 있어야 하는 자세.
 const REQUIRED_POSES: PetPose[] = ["idle", "walk", "fall", "held"];
@@ -28,7 +40,7 @@ export type ArtFacing = "left" | "right";
 const FACINGS: ArtFacing[] = ["left", "right"];
 
 export interface SpriteSheetInfo {
-    // SPRITE_BASE_URL 기준 경로.
+    // 종의 그림 폴더(spriteFolderUrl) 기준 경로.
     url: string;
     columns: number;
     rows: number;

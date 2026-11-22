@@ -119,7 +119,7 @@ fn build() -> Vec<SimField> {
         field(access!(visits.interval.min), Start, Minutes, (60.0, 7200.0, 30.0), "오가는 간격(최소)", "한 마리가 오가고 다음에 오가기까지의 시간. 최소와 최대 사이에서 무작위로 고른다."),
         field(access!(visits.interval.max), Start, Minutes, (60.0, 7200.0, 30.0), "오가는 간격(최대)", "한 마리가 오가고 다음에 오가기까지의 시간. 최소와 최대 사이에서 무작위로 고른다."),
 
-        field(access!(body_size), Body, Points, (40.0, 160.0, 1.0), "몸 크기", "화면에 그리는 몸 가로폭. 그림의 몸 가로폭(px)이 이 값 × 화면 배율보다 작으면 그림이 흐려진다."),
+        field(access!(body_size), Body, Points, (40.0, 160.0, 1.0), "몸 크기", "화면에 그리는 토끼의 몸 가로폭. 다른 종은 이 값에 종마다 정해진 배율을 곱한 크기로 그린다. 그림의 몸 가로폭(px)이 그려지는 크기 × 화면 배율보다 작으면 그림이 흐려진다."),
 
         field(access!(walk_chance), Move, Percent, CHANCE, "걷기 확률", "행동을 새로 고를 때 걷기(또는 달리기)를 고를 확률."),
         field(access!(run_chance), Move, Percent, CHANCE, "달리기 확률", "걷기를 고를 때 대신 달릴 확률."),
@@ -163,10 +163,10 @@ fn build() -> Vec<SimField> {
         field(access!(crouch_seconds), Jump, Seconds, (0.0, 20.0, 0.001), "웅크리는 시간", "뛰어오르기 전에 웅크리는 시간. 그림의 crouch 칸 수 / fps에 맞춘 값이다.").locked(),
         field(access!(land_seconds), Jump, Seconds, (0.0, 20.0, 0.001), "착지 시간", "착지한 뒤 움츠렸다 일어서는 시간. 그림의 land 칸 수 / fps에 맞춘 값이다.").locked(),
 
-        field(access!(head_area.front), Mouse, BodyRatio, (0.0, 3.0, 0.05), "머리 영역: 앞", "쓰다듬기 판정에 쓰는 머리(귀 포함) 영역. 발에서 바라보는 쪽으로 뻗은 거리."),
-        field(access!(head_area.back), Mouse, BodyRatio, (0.0, 3.0, 0.05), "머리 영역: 뒤", "쓰다듬기 판정에 쓰는 머리 영역. 발에서 반대쪽으로 뻗은 거리."),
-        field(access!(head_area.top), Mouse, BodyRatio, (0.0, 3.0, 0.05), "머리 영역: 위", "발에서 위로 잰 머리 영역 윗변(귀 끝)의 높이. 펫끼리 몸이 겹치는지 볼 때 키로도 쓴다."),
-        field(access!(head_area.bottom), Mouse, BodyRatio, (0.0, 3.0, 0.05), "머리 영역: 아래", "발에서 위로 잰 머리 영역 아랫변의 높이."),
+        field(access!(head_area.front), Mouse, BodyRatio, (0.0, 3.0, 0.05), "토끼 머리 영역: 앞", "쓰다듬기 판정에 쓰는 토끼 머리(귀 포함) 영역. 발에서 바라보는 쪽으로 뻗은 거리. 말티즈는 그림에서 잰 값을 쓴다."),
+        field(access!(head_area.back), Mouse, BodyRatio, (0.0, 3.0, 0.05), "토끼 머리 영역: 뒤", "쓰다듬기 판정에 쓰는 토끼 머리 영역. 발에서 반대쪽으로 뻗은 거리."),
+        field(access!(head_area.top), Mouse, BodyRatio, (0.0, 3.0, 0.05), "토끼 머리 영역: 위", "발에서 위로 잰 토끼 머리 영역 윗변(귀 끝)의 높이. 펫끼리 몸이 겹치는지 볼 때 모든 펫의 키로도 쓴다."),
+        field(access!(head_area.bottom), Mouse, BodyRatio, (0.0, 3.0, 0.05), "토끼 머리 영역: 아래", "발에서 위로 잰 토끼 머리 영역 아랫변의 높이."),
         field(access!(stroke_min_travel), Mouse, Points, (1.0, 50.0, 1.0), "쓰다듬는 최소 거리", "커서가 머리 위에서 한 방향으로 이만큼 넘게 움직였다가 방향을 바꿔야 한 번으로 센다."),
         field(access!(stroke_turns), Mouse, Times, (1.0, 10.0, 1.0), "쓰다듬기 방향 전환 횟수", "커서가 머리 위에서 방향을 이만큼 바꾸면 쓰다듬기로 본다."),
         field(access!(stroke_pause), Mouse, Seconds, (0.1, 5.0, 0.1), "쓰다듬다 멈춰도 되는 시간", "쓰다듬다가 커서가 이보다 오래 멈추면 그만둔 것으로 보고 처음부터 다시 센다."),
@@ -270,11 +270,13 @@ mod tests {
             poked_seconds: _,
             rescue_margin: _,
             initial_population: _,
+            // 수치가 아니어서 설정 창에 두지 않는다. 종은 트레이 메뉴에서 골라 데려온다.
+            visiting_species: _,
             founder_interval: SecondsRange { min: _, max: _ },
             leap_in_rise_ratio: _,
             spawn_drop_ratio: _,
         } = SimConfig::default();
-        // 위에서 펼친 값의 개수(SecondsRange와 HeadArea는 안쪽 값마다 하나).
+        // 위에서 펼친 수치의 개수(SecondsRange와 HeadArea는 안쪽 값마다 하나, visiting_species는 빼고).
         assert_eq!(fields().len(), 76);
     }
 

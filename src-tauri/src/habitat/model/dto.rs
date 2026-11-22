@@ -11,7 +11,7 @@ pub struct OverlayBinding {
     pub monitor: MonitorArea,
 }
 
-/// 자세. 스프라이트 설정(public/sprites/sprite.json)의 poses 키와 이름이 같아야 한다.
+/// 자세. 스프라이트 설정(public/sprites/<종>/sprite.json)의 poses 키와 이름이 같아야 한다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Pose {
@@ -46,6 +46,14 @@ pub enum Pose {
     Land,
 }
 
+/// 종. 프론트엔드 types/overlay.ts 의 PetSpecies와 이름이 같아야 하고, 그림은 public/sprites/<이름>/sprite.json에서 읽는다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SpeciesView {
+    Rabbit,
+    Maltese,
+}
+
 /// 무늬. 프론트엔드 types/overlay.ts 의 CoatPattern과 이름이 같아야 한다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -67,6 +75,7 @@ pub enum SurfaceKind {
 #[serde(rename_all = "camelCase")]
 pub struct PetView {
     pub id: u64,
+    pub species: SpeciesView,
     /// 발 중앙 x.
     pub x: f64,
     /// 발 위치 y(몸의 아랫변).

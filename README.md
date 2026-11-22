@@ -33,13 +33,22 @@ picked up with the mouse.
   from behind the Dock, or dropping from the top of a screen. A pet adopted
   from the tray appears a little above the bottom of a screen (or above the
   Dock) and drops down. Right-click a pet and choose *돌려보내기*, or pick
-  *토끼 한 마리 돌려보내기* in the tray menu to send the newest one home: it
+  *한 마리 돌려보내기* in the tray menu to send the newest one home: it
   finishes getting up or landing, then runs off the nearer edge of the
   screens and is gone. The last pet always stays. While pawse runs, now and
   then a pet comes in the same ways or heads home on its own, so the count
   wanders between the minimum and maximum set in the settings (1 to 3 by
   default, every 3 to 10 minutes). Setting both to the same number keeps the
-  count fixed.
+  count fixed. Pets that come on their own are a rabbit or a Maltese, picked
+  at random.
+- **Species** — rabbits and a Maltese. The Maltese has only four drawings so
+  far (standing, walking, galloping, jumping), so it only walks, runs, jumps
+  and stands: it does not do the small moves, sit or lie down, sniff the
+  cursor, greet with its nose or nap with others. Stroking it works but shows
+  it standing, a click makes it hop, and picking it up shows its leaping
+  frames. Both walk and run at the same speed; the Maltese is drawn 1.5 times
+  as wide as a rabbit (120pt against 80pt), so side by side its face is about
+  as high as the rabbit's.
 - **토끼끼리 상호작용** — 같은 발판의 이어진 구간에서 가까워지면 서로 마주 보고
   킁킁거리거나, 걸어서 따라가고 달리며 술래를 바꿉니다. 자거나 조는 토끼 옆에
   빈자리가 있으면 다가가 함께 쉽니다. 이동 중에는 몸이 겹치기 전에 돌아서며,
@@ -54,7 +63,7 @@ picked up with the mouse.
   surprise; drag it to pick it up, and let go to drop it straight down.
   Right-click a pet for its menu. A pet that is heading home ignores the
   mouse.
-- **Tray menu** — adopt another pet, send the newest one home, show the
+- **Tray menu** — adopt a rabbit or a Maltese (*데려오기* ▸ *토끼* / *말티즈*), send the newest one home, show the
   platforms as debug lines, open the settings, open the log viewer, quit. The app has no window and no Dock
   icon, only the menu bar icon.
 - **Settings** — the *기본* tab turns launching at login on or off, sets how
@@ -67,14 +76,14 @@ picked up with the mouse.
   differ from the defaults. Values matched to the length of a drawing (stride,
   crouch, landing, getting-up times) are shown but locked.
 
-Pets are drawn from PNG sprite sheets in `public/sprites/`; the current sheets
-are a rabbit. Swapping the animal means replacing those files, as described in
-[docs/sprite-contract.md](docs/sprite-contract.md). The rabbit's original sheets
-are kept in `assets/sprites/rabbit/`, outside the build, and
-`python3 scripts/sprites/clean_sheets.py` turns them into the sheets the app
-reads (it needs numpy, scipy and Pillow). Reference drawings for two dogs that
-are coming next (a nureongi and a Maltese) are in `assets/sprites/models/`, and
-the plan for their sheets is in
+Pets are drawn from PNG sprite sheets, one folder per species:
+`public/sprites/rabbit/` and `public/sprites/maltese/`, each with its own
+`sprite.json`, as described in [docs/sprite-contract.md](docs/sprite-contract.md).
+The original sheets are kept in `assets/sprites/<species>/`, outside the build,
+and `python3 scripts/sprites/clean_sheets.py --species <species>` turns them
+into the sheets the app reads (it needs numpy, scipy and Pillow; the rabbit is
+the default). Reference drawings for the dogs (a nureongi and a Maltese) are in
+`assets/sprites/models/`, and the plan for the rest of their sheets is in
 [docs/puppy-sprite-plan.md](docs/puppy-sprite-plan.md).
 
 ## Running it

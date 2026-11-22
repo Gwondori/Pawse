@@ -137,7 +137,7 @@ fn step_grounded(pet: &mut Pet, key: SurfaceKey, surfaces: &[Surface], config: &
         }
         // 몸 전체가 발판 위에 있는 범위 안에서 걷는다. 걸친 채 서 있었으면 안쪽으로 가는 것만 된다.
         // 몸 앞쪽이 발판 끝에 닿으면 아래에 받아 줄 발판이 있을 때 가끔 뛰어내리고, 아니면 돌아선다.
-        let stand = lifecycle_service::standing_span(span, config);
+        let stand = lifecycle_service::standing_span(span, pet.species.body_size(config));
         if overhang(stand, next_x) <= overhang(stand, pet.x)
         {
             pet.x = next_x;
@@ -164,7 +164,7 @@ fn overhang(stand: Span, x: f64) -> f64 {
 
 /// 발판 밖으로 걸친 만큼 안쪽으로 걷게 한다. 몸이 다 올라서 있으면 그대로 둔다.
 fn step_back_on(pet: &mut Pet, span: Span, config: &SimConfig) {
-    let inside_x = lifecycle_service::standing_span(span, config).clamp(pet.x);
+    let inside_x = lifecycle_service::standing_span(span, pet.species.body_size(config)).clamp(pet.x);
     let distance = (pet.x - inside_x).abs();
     let speed = lifecycle_service::walk_speed(config);
     if distance > 0.0 && speed > 0.0
@@ -180,7 +180,7 @@ fn step_back_on(pet: &mut Pet, span: Span, config: &SimConfig) {
 fn edge_hop_vx(pet: &Pet, span: Span, key: SurfaceKey, surfaces: &[Surface], speed: f64, config: &SimConfig) -> Option<f64> {
     let sign = pet.facing.sign();
     let edge = if sign > 0.0 { span.end } else { span.start };
-    let clear_x = edge + sign * config.body_size / 2.0;
+    let clear_x = edge + sign * pet.species.body_size(config) / 2.0;
     let airtime = 2.0 * config.hop_speed / config.gravity;
     if !(airtime > 0.0 && airtime.is_finite()) || !has_footing_below(surfaces, key, clear_x, pet.y)
     {
@@ -232,7 +232,7 @@ fn step_entering(pet: &mut Pet, key: SurfaceKey, surfaces: &[Surface], config: &
     };
     pet.y = surface.y;
     pet.x += pet.facing.sign() * lifecycle_service::walk_speed(config) * dt;
-    if surface.spans.iter().any(|span| lifecycle_service::standing_span(*span, config).contains(pet.x))
+    if surface.spans.iter().any(|span| lifecycle_service::standing_span(*span, pet.species.body_size(config)).contains(pet.x))
     {
         behavior_service::walk(pet, config, rng);
     }
@@ -291,7 +291,7 @@ fn reachable_spans<'a>(pet: &'a Pet, surfaces: &'a [Surface], config: &'a SimCon
         .iter()
         .filter(move |surface| surface.y <= pet.y - config.jump_min_rise && surface.y >= pet.y - config.jump_max_rise)
         .flat_map(|surface| surface.spans.iter().map(move |span| (surface, *span)))
-        .filter(move |(_, span)| span.width() >= config.body_size)
+        .filter(move |(_, span)| span.width() >= pet.species.body_size(config))
 }
 
 /// 서 있는 자리에서 뛰어오를 만한 더 높은 발판 위의 착지점을 찾는다. 가장 가까운 곳을 고른다.
@@ -301,7 +301,7 @@ fn reachable_spans<'a>(pet: &'a Pet, surfaces: &'a [Surface], config: &'a SimCon
 fn find_jump_target(pet: &Pet, surfaces: &[Surface], config: &SimConfig) -> Option<(f64, f64)> {
     reachable_spans(pet, surfaces, config)
         .filter_map(|(surface, span)| {
-            let stand = lifecycle_service::standing_span(span, config);
+            let stand = lifecycle_service::standing_span(span, pet.species.body_size(config));
             if !span.contains(pet.x)
             {
                 Some((if span.end <= pet.x { stand.end } else { stand.start }, surface.y))
@@ -324,7 +324,7 @@ fn find_step_up(pet: &Pet, next_x: f64, surfaces: &[Surface], config: &SimConfig
     reachable_spans(pet, surfaces, config)
         .find(|(_, span)| !span.contains(pet.x) && span.contains(next_x))
         .map(|(surface, span)| {
-            let stand = lifecycle_service::standing_span(span, config);
+            let stand = lifecycle_service::standing_span(span, pet.species.body_size(config));
             (if next_x > pet.x { stand.start } else { stand.end }, surface.y)
         })
 }
@@ -362,6 +362,7 @@ fn rescue(pet: &mut Pet, monitors: &[MonitorArea], rng: &mut impl Rng) {
 mod tests {
     use super::*;
     use crate::pet::model::coat::{Coat, CoatPattern, FurColor};
+    use crate::pet::model::species::Species;
     use crate::pet::model::pet::Facing;
     use crate::utils::geometry::{Rect, Span};
     use rand::rngs::StdRng;
@@ -376,6 +377,7 @@ mod tests {
     fn pet_at(x: f64, y: f64, footing: Footing) -> Pet {
         Pet {
             id: 1,
+            species: Species::Rabbit,
             coat: Coat { color: FurColor::Chestnut, pattern: CoatPattern::Solid },
             x,
             y,
@@ -820,7 +822,7 @@ mod tests {
         let surfaces = [ground(), window_surface(1, 300.0, Span::new(850.0, 990.0))];
         let target_x = 990.0 - config.body_size / 2.0;
         let entrance = lifecycle_service::Entrance::Leap { x: 1000.0 + config.body_size / 2.0, target_x, target_y: 300.0 };
-        let mut pet = lifecycle_service::spawn_entering(1, entrance, &config, &mut rng);
+        let mut pet = lifecycle_service::spawn_entering(1, Species::Rabbit, entrance, &config, &mut rng);
         let mut rose = false;
         for _ in 0..120
         {
@@ -845,7 +847,7 @@ mod tests {
         let mut rng = StdRng::seed_from_u64(3);
         let surfaces = [ground(), dock(Span::new(300.0, 700.0))];
         let entrance = lifecycle_service::Entrance::DockPop { surface: SurfaceKey::Ground(0), x: 500.0, y: 725.0, dock_y: 660.0 };
-        let mut pet = lifecycle_service::spawn_entering(1, entrance, &config, &mut rng);
+        let mut pet = lifecycle_service::spawn_entering(1, Species::Rabbit, entrance, &config, &mut rng);
         for _ in 0..240
         {
             step(&mut pet, &surfaces, &[monitor()], &config, DT, &mut rng);
