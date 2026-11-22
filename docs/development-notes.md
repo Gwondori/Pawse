@@ -53,6 +53,7 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 - 실행: `npm install` 후 `npm run tauri dev`
 - 타입 검사: `npx tsc --noEmit -p .`
 - 테스트: `npm test` (프런트엔드, vitest), `npm run test:rust` (시뮬레이션, cargo test)
+  `npm test`는 `vitest` 감시 모드라 통과한 뒤에도 끝나지 않는다. 스크립트나 백그라운드에서 한 번만 돌릴 때는 `npx vitest run`을 쓴다.
 - 스프라이트 정리: `python3 scripts/sprites/clean_sheets.py` (numpy, scipy, Pillow 필요). 결과를 스스로 검증하고, 틀리면 실패로 끝난다.
 - 강아지 영상 만들기(ComfyUI): `/Volumes/Storage-01/ComfyUI/projects/spritekiln`에서 `python3 tools/run_clip.py specs/<이름>.json [--url 서버 주소]`.
   SpriteKiln 서버(8190, `Start-SpriteKiln.command`)가 떠 있어야 한다. 결과는 그 폴더의 `review/<이름>/`에 남는다. 아래 "다음 할 일" 4번 참고.
@@ -399,9 +400,14 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 
 ## 현재 상태
 
-- v0.6.0 배포 준비(2026-11-22): 말티즈(아래 항목)를 담는다. 기능 커밋 `a842599`, 문서 커밋 `eec1acd`.
+- v0.6.0 배포 완료(2026-11-22): 말티즈(아래 항목)를 담았다. 기능 커밋 `a842599`, 문서 커밋 `eec1acd`, 릴리스 커밋 `a7feda7`.
   릴리스 노트(`docs/release-notes/v0.6.0.md`)에 말티즈가 하는 일과 안 하는 일, 데려오기 하위 메뉴, 화면으로 아직 못 본 자세를 적었다.
-  0.5.1과 같은 인증서로 서명하므로 손쉬운 사용 권한이 남는지 이번 업데이트로 처음 확인할 수 있다(사용자).
+  `--notary-profile developer-id-notary --allow-dirty`(추적하지 않는 강아지 작업 폴더 때문)로 빌드해
+  [Gitea 릴리스](https://git.gwondori.org/Public/Pawse/releases/tag/v0.6.0)에 설치 파일 2개와 `.sha256` 2개, 노트 본문을 올렸다. 공증은 몇 분 만에 통과했다.
+  다시 내려받은 파일의 해시가 로컬·`.sha256`과 같고, 원격 태그가 `a7feda7`이고, 본문이 노트 파일과 같은 것을 확인했다.
+  내려받은 dmg는 공증 표 검사 통과, `spctl`이 "accepted, source=Notarized Developer ID"였다. 안의 앱도 버전 0.6.0, 서명 검사 통과(`flags=runtime`, 시간 도장), `spctl` 같은 판정이다.
+  사용자의 개발 실행이 떠 있어서 서명한 앱은 띄워 보지 않았다.
+  0.5.1과 같은 인증서로 서명했으므로 손쉬운 사용 권한이 남는지 이번 업데이트로 처음 확인할 수 있다(사용자).
 - 말티즈를 앱에 넣었다(2026-11-22, v0.6.0). 사용자가 sprite flow의 남은 크레딧으로 말티즈 시트 네 장(대기, 걷기, 질주, 점프)을 만들어
   `public/sprites/maltese/`에 두었고, 사용자 승낙을 받아 원본(png+zip)을 `assets/sprites/maltese/<idle|run|jump>/`로 옮겼다(내용 그대로, 해시 확인).
   사용자 선택: 원본은 assets로, 앱에 말티즈 넣기(그림이 없는 동작은 하지 않고 쓰다듬기는 대기, 찌르기는 작은 점프, 들어 올리기는 점프 공중 칸),
