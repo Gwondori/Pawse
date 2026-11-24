@@ -118,6 +118,7 @@ fn build() -> Vec<SimField> {
         field(access!(visits.max_population), Start, Pets, (1.0, 10.0, 1.0), "저절로 오가는 펫 수(최대)", "펫 수가 최대보다 적을 때만 놀러 온다. 직접 데려와 최대보다 많아지면 그 뒤로는 하나씩 돌아가기만 한다."),
         field(access!(visits.interval.min), Start, Minutes, (60.0, 7200.0, 30.0), "오가는 간격(최소)", "한 마리가 오가고 다음에 오가기까지의 시간. 최소와 최대 사이에서 무작위로 고른다."),
         field(access!(visits.interval.max), Start, Minutes, (60.0, 7200.0, 30.0), "오가는 간격(최대)", "한 마리가 오가고 다음에 오가기까지의 시간. 최소와 최대 사이에서 무작위로 고른다."),
+        field(access!(visits.family_chance), Start, Percent, CHANCE, "식구가 찾아올 확률", "앱을 켤 때와 저절로 놀러 올 때, 화면에 없는 식구가 있으면 이 확률로 식구 중 하나가 온다. 나머지는 새 손님이 온다. 트레이 데려오기에서는 식구를 이름으로 골라 부를 수 있다."),
 
         field(access!(body_size), Body, Points, (40.0, 160.0, 1.0), "몸 크기", "화면에 그리는 토끼의 몸 가로폭. 다른 종은 이 값에 종마다 정해진 배율을 곱한 크기로 그린다. 그림의 몸 가로폭(px)이 그려지는 크기 × 화면 배율보다 작으면 그림이 흐려진다."),
 
@@ -227,7 +228,7 @@ mod tests {
                 hop_trigger_ratio: _,
                 hop_height_ratio: _,
             },
-            visits: VisitConfig { min_population: _, max_population: _, interval: SecondsRange { min: _, max: _ } },
+            visits: VisitConfig { min_population: _, max_population: _, interval: SecondsRange { min: _, max: _ }, family_chance: _ },
             gravity: _,
             max_fall_speed: _,
             walk_stride_ratio: _,
@@ -277,7 +278,7 @@ mod tests {
             spawn_drop_ratio: _,
         } = SimConfig::default();
         // 위에서 펼친 수치의 개수(SecondsRange와 HeadArea는 안쪽 값마다 하나, visiting_species는 빼고).
-        assert_eq!(fields().len(), 76);
+        assert_eq!(fields().len(), 77);
     }
 
     #[test]

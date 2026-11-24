@@ -3,6 +3,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 
 import { drawLayer, fitCanvas, isBobbing } from "../lib/overlay/fallbackRenderer";
 import { MotionTracker } from "../lib/overlay/motion";
+import { NameTags } from "../lib/overlay/nameTags";
 import { PET_SPECIES } from "../lib/overlay/spriteManifest";
 import { loadSpriteStage, type SpriteStage } from "../lib/overlay/spriteStage";
 import type { OverlaySnapshot, SurfaceView } from "../types/overlay";
@@ -13,7 +14,7 @@ const MS_PER_SECOND = 1000;
 // 펫을 잡고 있는 동안 오버레이에 붙이는 클래스. 커서를 grabbing 모양으로 바꾼다.
 const GRABBING_CLASS = "is-grabbing";
 
-// 펫을 오른쪽 클릭하면 웹뷰 기본 메뉴(새로고침, 요소 검사 등) 대신 펫 메뉴(돌려보내기)를 띄운다.
+// 펫을 오른쪽 클릭하면 웹뷰 기본 메뉴 대신 이름 짓기·돌려보내기 메뉴를 띄운다.
 // 오버레이는 커서가 펫 위에 있을 때만 입력을 받는다. 어느 펫인지는 Rust가 커서 위치로 찾는다.
 function openPetMenu(event: React.MouseEvent) {
     event.preventDefault();
@@ -39,6 +40,7 @@ function Overlay() {
         }
 
         const tracker = new MotionTracker();
+        const nameTags = new NameTags();
         let surfaces: SurfaceView[] = [];
         let stage: SpriteStage | null = null;
         let disposed = false;
@@ -57,11 +59,12 @@ function Overlay() {
             // 그림을 불러오지 못한 종은 대체 그래픽으로 그린다.
             const fallbackFrames = sprites ? frames.filter((frame) => !sprites.covers(frame.view.species)) : frames;
             drawLayer(layer, surfaces, fallbackFrames, ratio, time);
+            const namesActive = nameTags.draw(layer, frames, ratio, time);
 
             // 스프라이트 펫은 가만히 있어도 숨쉬기 같은 동작이 있어 계속 그린다. 대체 그래픽은 움직일 때만 그린다.
             const spritesActive = sprites?.hasActors() ?? false;
             const fallbackActive = fallbackFrames.length > 0 && (!tracker.isSettled(time) || fallbackFrames.some((frame) => isBobbing(frame.view.pose)));
-            const keepDrawing = spritesActive || fallbackActive;
+            const keepDrawing = spritesActive || fallbackActive || namesActive;
             if (keepDrawing) {
                 scheduleFrame();
             } else {

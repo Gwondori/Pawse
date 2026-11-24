@@ -4,6 +4,15 @@ use serde::Serialize;
 
 use crate::world::model::dto::MonitorArea;
 
+/// 트레이 메뉴에 보일 펫과 식구 목록. 바뀔 때만 트레이에 알린다.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PopulationView {
+    /// 떠나는 중인 펫을 뺀 펫의 실행 중 ID와 문구. 돌려보내기 목록이 된다.
+    pub pets: Vec<(u64, String)>,
+    /// 식구 ID와 문구, 지금 부를 수 있는지(화면에 없는지). 데려오기 목록의 종 아래에 붙는다.
+    pub family: Vec<(u64, String, bool)>,
+}
+
 /// 오버레이 창과 담당 모니터의 연결.
 #[derive(Debug, Clone)]
 pub struct OverlayBinding {
@@ -75,6 +84,10 @@ pub enum SurfaceKind {
 #[serde(rename_all = "camelCase")]
 pub struct PetView {
     pub id: u64,
+    pub name: Option<String>,
+    pub name_visible: bool,
+    /// 발에서 이름표를 띄울 머리 꼭대기까지의 높이.
+    pub top_height: f64,
     pub species: SpeciesView,
     /// 발 중앙 x.
     pub x: f64,

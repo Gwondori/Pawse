@@ -40,6 +40,9 @@ fn pet_view(pet: &Pet, origin: &Rect, config: &SimConfig) -> Option<PetView> {
     };
     Some(PetView {
         id: pet.id,
+        name: None,
+        name_visible: false,
+        top_height: pet.species.top_height(config),
         species: species_view(pet.species),
         x: pet.x - origin.x,
         y: pet.y - origin.y,
@@ -72,7 +75,8 @@ fn behavior_pose(behavior: Behavior) -> (Pose, bool) {
     }
 }
 
-fn species_view(species: Species) -> SpeciesView {
+/// 종을 프론트엔드에 보낼 이름으로 바꾼다. 설정 창의 식구 목록도 같은 이름을 쓴다.
+pub fn species_view(species: Species) -> SpeciesView {
     match species
     {
         Species::Rabbit => SpeciesView::Rabbit,
@@ -150,6 +154,7 @@ mod tests {
             footing: Footing::Grounded { surface: SurfaceKey::Ground(1) },
             curiosity_cooldown: 0.0,
             departing: false,
+            family_id: None,
         }
     }
 

@@ -9,7 +9,7 @@ pub mod overlay_window;
 #[cfg(target_os = "windows")]
 mod windows_pointer;
 
-use crate::habitat::model::dto::OverlaySnapshot;
+use crate::habitat::model::dto::{OverlaySnapshot, PopulationView};
 use crate::habitat::model::input::PointerState;
 use crate::world::model::dto::MonitorArea;
 
@@ -30,10 +30,9 @@ pub trait OverlayInput: Send {
     fn set_interactive(&self, overlay: &str, interactive: bool);
 }
 
-/// 펫 수가 바뀐 것을 트레이 메뉴 같은 바깥 화면에 알리는 인터페이스.
+/// 펫 목록이나 식구, 이름이 바뀐 것을 트레이 메뉴 같은 바깥 화면에 알리는 인터페이스.
 pub trait PopulationListener: Send {
-    /// present는 떠나는 중인 펫을 뺀 수다.
-    fn population_changed(&self, present: usize);
+    fn population_changed(&self, view: &PopulationView);
 }
 
 /// 현재 플랫폼에 맞는 PointerSource를 만든다. macOS 커서 좌표는 이미 시뮬레이션 좌표라 모니터 정보를 쓰지 않는다.

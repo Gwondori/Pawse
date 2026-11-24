@@ -64,7 +64,11 @@ pub fn start(app: &AppHandle, config: SimConfig, actions: TrayActions) -> tauri:
 
     let habitat_config = HabitatConfig::default();
     // 처음 펫들은 루프가 발판을 읽은 뒤 데려온다(runner.rs).
-    let colony = Colony::new(config, monitors.clone(), rand::thread_rng().gen());
+    let mut colony = Colony::new(config, monitors.clone(), rand::thread_rng().gen());
+    let family_file = crate::settings::adapter::settings_file::SettingsFileStore::new(app.path().app_config_dir()?.join("family.json"));
+    let (family_store, family) = crate::settings::adapter::family_file::FamilyStore::load(family_file);
+    colony.set_family(family);
+    app.manage(family_store);
     let state = Arc::new(HabitatState::new(colony));
     app.manage(state.clone());
 

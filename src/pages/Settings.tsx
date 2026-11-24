@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Accordion, Alert, Badge, Button, Container, Group, Loader, Popover, Stack, Switch, Tabs, Text } from "@mantine/core";
 
+import FamilyPanel from "../components/settings/FamilyPanel";
 import FieldInput from "../components/settings/FieldInput";
 import { isChanged } from "../lib/settings/fieldFormat";
 import type { GroupView, SettingsView } from "../types/settings";
@@ -97,6 +98,7 @@ export default function Settings() {
                 <Tabs.List>
                     <Tabs.Tab value="basic">기본</Tabs.Tab>
                     <Tabs.Tab value="advanced">고급</Tabs.Tab>
+                    <Tabs.Tab value="family">식구 목록</Tabs.Tab>
                 </Tabs.List>
 
                 <Tabs.Panel value="basic" pt="md">
@@ -181,6 +183,9 @@ export default function Settings() {
                             })}
                         </Accordion>
                     </Stack>
+                </Tabs.Panel>
+                <Tabs.Panel value="family" pt="md" keepMounted={false}>
+                    <FamilyPanel />
                 </Tabs.Panel>
             </Tabs>
 

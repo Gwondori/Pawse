@@ -33,14 +33,15 @@ picked up with the mouse.
   from behind the Dock, or dropping from the top of a screen. A pet adopted
   from the tray appears a little above the bottom of a screen (or above the
   Dock) and drops down. Right-click a pet and choose *돌려보내기*, or pick
-  *한 마리 돌려보내기* in the tray menu to send the newest one home: it
+  *한 마리 돌려보내기* ▸ a pet in the tray menu to send that pet home: it
   finishes getting up or landing, then runs off the nearer edge of the
   screens and is gone. The last pet always stays. While pawse runs, now and
   then a pet comes in the same ways or heads home on its own, so the count
   wanders between the minimum and maximum set in the settings (1 to 3 by
   default, every 3 to 10 minutes). Setting both to the same number keeps the
-  count fixed. Pets that come on their own are a rabbit or a Maltese, picked
-  at random.
+  count fixed. A pet that comes on its own (or at launch) is one of the named
+  family members who are away, with the chance set in the settings (50% by
+  default); otherwise it is a new rabbit or Maltese, picked at random.
 - **Species** — rabbits and a Maltese. The Maltese has only four drawings so
   far (standing, walking, galloping, jumping), so it only walks, runs, jumps
   and stands: it does not do the small moves, sit or lie down, sniff the
@@ -63,9 +64,19 @@ picked up with the mouse.
   surprise; drag it to pick it up, and let go to drop it straight down.
   Right-click a pet for its menu. A pet that is heading home ignores the
   mouse.
-- **Tray menu** — adopt a rabbit or a Maltese (*데려오기* ▸ *토끼* / *말티즈*), send the newest one home, show the
+- **Tray menu** — adopt a new rabbit or Maltese (*데려오기* ▸ *토끼* / *말티즈*) or call a family member who is away by
+  name (listed below them in the same submenu), choose a pet to send home, show the
   platforms as debug lines, open the settings, open the log viewer, quit. The app has no window and no Dock
   icon, only the menu bar icon.
+- **이름과 식구 기억** — 펫을 오른쪽 클릭해 *이름 짓기…*를 고르면 이름을 붙일 수 있습니다. 자동 이름은 없고,
+  이름 지어 준 펫만 식구로 기억합니다. 이름은 우클릭 메뉴 첫 줄, 커서를 올리거나 쓰다듬을 때의 머리 위 이름표,
+  트레이 *데려오기*와 *한 마리 돌려보내기* 하위 목록, 설정 *식구 목록* 탭에 보입니다. 이름은 공백을 정리해 32자까지 저장하고 같은 이름도 쓸 수 있습니다.
+  이름·종·털옷·식별자를 앱 설정 폴더의 `family.json`에 저장합니다. 이름 없는 손님은 저장하지 않습니다.
+  앱 시작과 자동 방문 때는 외출한 식구가 있으면 *식구가 찾아올 확률*(기본 50%)로 그중 하나가 오고, 나머지는 새 손님이 옵니다.
+  그래서 식구가 늘어도 새 펫을 계속 만날 수 있습니다. 트레이 *데려오기* ▸ *토끼* / *말티즈*는 늘 새 손님을 데려오고,
+  그 아래 식구 이름을 고르면 그 식구를 부릅니다(이미 화면에 있는 식구는 꺼져 있습니다). 기존 펫 수 설정을 따릅니다. 식구 목록에서는 외출 중인 친구도 이름을 바꾸거나 기억에서 지울 수 있습니다.
+  *지우기*는 화면의 펫을 그대로 두고 이름과 기억을 지웁니다. *돌려보내기*는 기억을 유지합니다.
+  저장에 실패하면 이전 이름을 유지하고 이유를 보여 줍니다. 읽지 못한 식구 파일은 덮어쓰지 않습니다.
 - **Settings** — the *기본* tab turns launching at login on or off, sets how
   many pets come along at launch, and sets how many pets come and go on their
   own and how often. The *고급* tab lists every simulation value

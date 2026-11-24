@@ -158,6 +158,11 @@ pub fn run() {
             settings::controller::commands::update_setting,
             settings::controller::commands::reset_settings,
             settings::controller::commands::set_autostart,
+            settings::controller::family::get_family,
+            settings::controller::family::get_pet_name,
+            settings::controller::family::name_pet,
+            settings::controller::family::rename_family,
+            settings::controller::family::forget_family,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

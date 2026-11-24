@@ -118,6 +118,8 @@ pub enum Footing {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pet {
     pub id: u64,
+    /// 실행 중 ID와 별개인 영구 식구 ID. 이름 없는 손님은 None이다.
+    pub family_id: Option<u64>,
     pub species: Species,
     pub coat: Coat,
     pub x: f64,

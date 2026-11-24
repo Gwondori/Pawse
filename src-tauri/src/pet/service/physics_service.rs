@@ -387,6 +387,7 @@ mod tests {
             footing,
             curiosity_cooldown: 0.0,
             departing: false,
+            family_id: None,
         }
     }
 

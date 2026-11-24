@@ -6,7 +6,7 @@ use std::sync::Arc;
 use crate::core::interval::Interval;
 use crate::habitat::adapter::{OverlayInput, PointerSource, PopulationListener, SnapshotSink};
 use crate::habitat::model::config::HabitatConfig;
-use crate::habitat::model::dto::{OverlayBinding, OverlaySnapshot};
+use crate::habitat::model::dto::{OverlayBinding, OverlaySnapshot, PopulationView};
 use crate::habitat::model::input::PointerState;
 use crate::habitat::service::pointer_service::{self, PointerTracker};
 use crate::habitat::service::snapshot_service;
@@ -38,8 +38,8 @@ pub struct Runner {
     tracker: PointerTracker,
     /// 지금 마우스 입력을 받고 있는 오버레이 label. 바뀔 때만 창 설정을 바꾼다.
     interactive: Option<String>,
-    /// 마지막으로 알린 펫 수(떠나는 중인 펫 제외). 바뀔 때만 알린다.
-    present: Option<usize>,
+    /// 마지막으로 알린 트레이 목록(펫과 식구). 이름·개체·식구가 바뀔 때만 알린다. 처음 틱에는 늘 알린다.
+    menu: Option<PopulationView>,
 }
 
 impl Runner {
@@ -54,7 +54,7 @@ impl Runner {
             dock: None,
             tracker: PointerTracker::new(config),
             interactive: None,
-            present: None,
+            menu: None,
         }
     }
 
@@ -75,7 +75,7 @@ impl Runner {
         let pointer = self.ports.pointer.read();
 
         let show_surfaces = self.state.show_surfaces.load(Ordering::Relaxed);
-        let (snapshots, hovering, present): (Vec<(String, OverlaySnapshot)>, bool, usize) = {
+        let (snapshots, hovering, menu): (Vec<(String, OverlaySnapshot)>, bool, PopulationView) = {
             let mut colony = self.state.colony();
             if let Some(windows) = windows
             {
@@ -93,19 +93,25 @@ impl Runner {
                 .overlays
                 .iter()
                 .map(|overlay| {
-                    let snapshot = snapshot_service::build(colony.pets(), colony.surfaces(), &overlay.monitor, colony.config(), show_surfaces);
+                    let mut snapshot = snapshot_service::build(colony.pets(), colony.surfaces(), &overlay.monitor, colony.config(), show_surfaces);
+                    let hovered = colony.pet_under_cursor();
+                    for pet in &mut snapshot.pets
+                    {
+                        pet.name = colony.pet_name(pet.id).map(str::to_string);
+                        pet.name_visible = hovered == Some(pet.id) || pet.pose == crate::habitat::model::dto::Pose::Petted;
+                    }
                     (overlay.label.clone(), snapshot)
                 })
                 .collect();
-            (snapshots, hovering, colony.present_count())
+            (snapshots, hovering, PopulationView { pets: colony.menu_pets(), family: colony.menu_family() })
         };
 
         self.update_interactive(pointer.filter(|_| hovering));
         // 트레이 메뉴 갱신은 메인 스레드를 기다리므로 무리 잠금을 푼 뒤에 한다. 메인 스레드의 메뉴 처리도 무리 잠금을 쓴다.
-        if self.present != Some(present)
+        if self.menu.as_ref() != Some(&menu)
         {
-            self.present = Some(present);
-            self.ports.population.population_changed(present);
+            self.ports.population.population_changed(&menu);
+            self.menu = Some(menu);
         }
         for (label, snapshot) in snapshots
         {

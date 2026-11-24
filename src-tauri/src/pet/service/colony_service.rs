@@ -4,6 +4,7 @@ use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
 use crate::pet::model::config::SimConfig;
+use crate::pet::model::family::{checked_name, FamilyMember, FAMILY_ID_LIMIT};
 use crate::pet::model::pet::{Behavior, Footing, Pet};
 use crate::pet::model::species::Species;
 use crate::pet::service::stroke_service::StrokeTracker;
@@ -20,6 +21,7 @@ pub struct Colony {
     monitors: Vec<MonitorArea>,
     surfaces: Vec<Surface>,
     pets: Vec<Pet>,
+    family: Vec<FamilyMember>,
     /// 버튼을 누르지 않은 커서의 전역 위치. 펫 머리 위를 왔다 갔다 하면 쓰다듬는 것으로 본다.
     cursor: Option<(f64, f64)>,
     /// 커서가 마지막으로 움직인 뒤 지난 시간(초).
@@ -39,7 +41,7 @@ impl Colony {
     pub fn new(config: SimConfig, monitors: Vec<MonitorArea>, seed: u64) -> Self {
         let mut rng = StdRng::seed_from_u64(seed);
         let visit_left = config.visits.interval.sample(&mut rng);
-        Self { config, monitors, surfaces: Vec::new(), pets: Vec::new(), cursor: None, cursor_still: 0.0, strokes: StrokeTracker::default(), social: SocialState::default(), visit_left, founders_waiting: 0, founder_left: 0.0, next_id: 1, rng }
+        Self { config, monitors, surfaces: Vec::new(), pets: Vec::new(), family: Vec::new(), cursor: None, cursor_still: 0.0, strokes: StrokeTracker::default(), social: SocialState::default(), visit_left, founders_waiting: 0, founder_left: 0.0, next_id: 1, rng }
     }
 
     pub fn config(&self) -> &SimConfig {
@@ -65,6 +67,82 @@ impl Colony {
         &self.pets
     }
 
+    pub fn family(&self) -> &[FamilyMember] {
+        &self.family
+    }
+
+    /// 파일 저장이 끝난 목록으로 교체한다. 기억에서 지운 식구는 화면에 남되 이름 없는 손님으로 바뀐다.
+    pub fn set_family(&mut self, family: Vec<FamilyMember>) {
+        for pet in &mut self.pets
+        {
+            if pet.family_id.is_some_and(|id| !family.iter().any(|member| member.id == id))
+            {
+                pet.family_id = None;
+            }
+        }
+        self.family = family;
+    }
+
+    pub fn pet_name(&self, id: u64) -> Option<&str> {
+        let family_id = self.pets.iter().find(|pet| pet.id == id)?.family_id?;
+        self.family.iter().find(|member| member.id == family_id).map(|member| member.name.as_str())
+    }
+
+    /// 화면의 펫에 이름을 붙일 때 쓸 목록을 만든다. 호출자는 저장 성공 뒤 bind_family로 반영한다.
+    pub fn named_family(&self, id: u64, name: &str) -> Result<(Vec<FamilyMember>, u64), String> {
+        let name = checked_name(name)?;
+        let pet = self.pets.iter().find(|pet| pet.id == id).ok_or("펫이 이미 돌아갔다.")?;
+        let mut family = self.family.clone();
+        if let Some(family_id) = pet.family_id
+        {
+            let member = family.iter_mut().find(|member| member.id == family_id).ok_or("식구를 찾지 못했다.")?;
+            member.name = name;
+            return Ok((family, family_id));
+        }
+        // JS의 정수 정밀도 안에서 무작위 ID를 쓴다. 지운 식구의 오래 열린 입력창이 새 식구를 바꾸지 않게 한다.
+        let mut family_id = rand::thread_rng().gen_range(1..FAMILY_ID_LIMIT);
+        while family.iter().any(|member| member.id == family_id)
+        {
+            family_id = rand::thread_rng().gen_range(1..FAMILY_ID_LIMIT);
+        }
+        family.push(FamilyMember { id: family_id, name, species: pet.species, coat: pet.coat });
+        Ok((family, family_id))
+    }
+
+    pub fn bind_family(&mut self, id: u64, family_id: u64, family: Vec<FamilyMember>) {
+        self.set_family(family);
+        if let Some(pet) = self.pets.iter_mut().find(|pet| pet.id == id)
+        {
+            pet.family_id = Some(family_id);
+        }
+    }
+
+    /// 식구가 화면에 없는지 본다. 떠나는 중이어도 화면 밖으로 빠지기 전에는 있는 것으로 보아 같은 식구를 둘 데려오지 않는다.
+    fn is_away(&self, member: &FamilyMember) -> bool {
+        !self.pets.iter().any(|pet| pet.family_id == Some(member.id))
+    }
+
+    /// 앱을 켤 때와 저절로 놀러 올 때 올 펫을 고른다. 화면에 없는 식구 중 visiting_species에 드는 식구가 있으면
+    /// family_chance 확률로 그중 하나가 오고, 나머지는 visiting_species에서 고른 새 손님이다.
+    /// 식구가 늘어도 새 손님이 끊기지 않도록 항상 확률로 섞는다. 화면에 없는 식구가 없으면 난수를 쓰지 않는다.
+    fn visitor(&mut self) -> (Species, Option<FamilyMember>) {
+        let candidates: Vec<FamilyMember> = self.family.iter().filter(|member| self.visits_species(member.species) && self.is_away(member)).cloned().collect();
+        if !candidates.is_empty() && self.rng.gen_bool(self.config.visits.family_chance.clamp(0.0, 1.0))
+        {
+            let member = candidates[self.rng.gen_range(0..candidates.len())].clone();
+            return (member.species, Some(member));
+        }
+        (self.visiting_species(), None)
+    }
+
+    fn restore_member(pet: &mut Pet, member: Option<FamilyMember>) {
+        if let Some(member) = member
+        {
+            pet.family_id = Some(member.id);
+            pet.coat = member.coat;
+        }
+    }
+
     /// 무리가 비어 있으면 처음 개체들을 데려온다. 첫 펫은 바로, 나머지는 founder_interval 간격으로 한 마리씩 화면 옆이나 위에서 들어온다.
     /// 간격이 0이면 한꺼번에 나타나야 하므로 들어오지 않고 화면 아래쪽 발판 위에서 떨어진다(같은 끝에서 겹쳐 들어오지 않게).
     pub fn populate_if_empty(&mut self) {
@@ -76,8 +154,8 @@ impl Colony {
         {
             for _ in 0..self.config.initial_population
             {
-                let species = self.visiting_species();
-                self.adopt(species);
+                let (species, member) = self.visitor();
+                self.spawn_adopted(species, member);
             }
             return;
         }
@@ -101,10 +179,23 @@ impl Colony {
         }
     }
 
-    /// species 펫을 새로 데려온다(털옷은 그 종의 후보 중 무작위). 임의 모니터의 화면 아래쪽에 나타나 떨어진다. 데려온 펫의 ID를 반환한다.
+    /// species 새 손님을 데려온다(털옷은 그 종의 후보 중 무작위). 식구는 call_member로 이름을 골라 부른다.
+    /// 임의 모니터의 화면 아래쪽에 나타나 떨어진다. 데려온 펫의 실행 중 ID를 반환한다.
     pub fn adopt(&mut self, species: Species) -> Option<u64> {
+        self.spawn_adopted(species, None)
+    }
+
+    /// 화면에 없는 식구를 불러온다. 데려오기와 같이 화면 아래쪽에 나타나 떨어진다.
+    /// 없는 식구이거나 이미 화면에 있으면(떠나는 중 포함) None이다.
+    pub fn call_member(&mut self, family_id: u64) -> Option<u64> {
+        let member = self.family.iter().find(|member| member.id == family_id).filter(|member| self.is_away(member))?.clone();
+        self.spawn_adopted(member.species, Some(member))
+    }
+
+    fn spawn_adopted(&mut self, species: Species, member: Option<FamilyMember>) -> Option<u64> {
         let id = self.take_id();
-        let pet = lifecycle_service::spawn_founder(id, species, &self.monitors, &self.surfaces, &self.config, &mut self.rng)?;
+        let mut pet = lifecycle_service::spawn_founder(id, species, &self.monitors, &self.surfaces, &self.config, &mut self.rng)?;
+        Self::restore_member(&mut pet, member);
         self.pets.push(pet);
         Some(id)
     }
@@ -113,41 +204,79 @@ impl Colony {
     /// 등장 방법은 갈래(바닥으로 걷기, 창 윗변으로 걷기, 뛰어 들어오기, Dock 뒤에서 솟기, 위에서 떨어지기)마다 같은 확률로 고르고,
     /// 다른 펫과 겹치는 자리는 뺀다. 들어올 자리가 없으면 None이다.
     fn arrive(&mut self) -> Option<u64> {
-        // 종마다 몸 크기가 달라 들어올 자리도 다르므로 종을 먼저 고른다.
-        let species = self.visiting_species();
+        // 종마다 몸 크기가 달라 들어올 자리도 다르므로 올 펫(식구나 새 손님)을 먼저 고른다.
+        let (species, member) = self.visitor();
         let entrances: Vec<_> = lifecycle_service::entrances(&self.monitors, &self.surfaces, species, &self.config, &mut self.rng)
             .into_iter()
             .filter(|entrance| lifecycle_service::is_clear(entrance, species, &self.pets, &self.config))
             .collect();
         let entrance = lifecycle_service::pick_entrance(&entrances, &mut self.rng)?;
         let id = self.take_id();
-        let pet = lifecycle_service::spawn_entering(id, species, entrance, &self.config, &mut self.rng);
+        let mut pet = lifecycle_service::spawn_entering(id, species, entrance, &self.config, &mut self.rng);
+        Self::restore_member(&mut pet, member);
         log::info!("{} {}의 등장: {}", species.name(), id, entrance.kind().label());
         self.pets.push(pet);
         Some(id)
     }
 
-    /// 앱을 켤 때와 저절로 놀러 올 때 올 종을 visiting_species에서 같은 확률로 고른다. 비어 있으면 모든 종에서 고른다.
-    /// 후보가 하나면 난수를 쓰지 않는다.
-    fn visiting_species(&mut self) -> Species {
-        let pool: &[Species] = if self.config.visiting_species.is_empty()
+    /// 앱을 켤 때와 저절로 놀러 올 때 올 수 있는 종. visiting_species가 비어 있으면 모든 종이다.
+    fn visiting_pool(&self) -> &[Species] {
+        if self.config.visiting_species.is_empty()
         {
             &Species::ALL
         }
         else
         {
             &self.config.visiting_species
-        };
-        if pool.len() == 1
-        {
-            return pool[0];
         }
-        pool[self.rng.gen_range(0..pool.len())]
+    }
+
+    fn visits_species(&self, species: Species) -> bool {
+        self.visiting_pool().contains(&species)
+    }
+
+    /// 새 손님의 종을 visiting_pool에서 같은 확률로 고른다. 후보가 하나면 난수를 쓰지 않는다.
+    fn visiting_species(&mut self) -> Species {
+        let count = self.visiting_pool().len();
+        if count == 1
+        {
+            return self.visiting_pool()[0];
+        }
+        let index = self.rng.gen_range(0..count);
+        self.visiting_pool()[index]
     }
 
     /// 떠나는 중인 펫을 뺀 수. 걸어 들어오는 중인 펫은 센다.
     pub fn present_count(&self) -> usize {
         self.pets.iter().filter(|pet| !pet.departing).count()
+    }
+
+    /// 트레이가 고를 수 있는 펫 목록. 이름이 같거나 이름이 없으면 실행 중 번호로 구분한다.
+    pub fn menu_pets(&self) -> Vec<(u64, String)> {
+        self.pets.iter().filter(|pet| !pet.departing).map(|pet| {
+            let label = match self.pet_name(pet.id)
+            {
+                Some(name) =>
+                {
+                    let duplicate = self.pets.iter().filter(|other| !other.departing && self.pet_name(other.id) == Some(name)).count() > 1;
+                    if duplicate
+                    {
+                        format!("{} · {} #{}", name, pet.species.name(), pet.id)
+                    }
+                    else
+                    {
+                        format!("{} · {}", name, pet.species.name())
+                    }
+                }
+                None => format!("이름 없는 {} #{}", pet.species.name(), pet.id),
+            };
+            (pet.id, label)
+        }).collect()
+    }
+
+    /// 트레이 데려오기에 보일 식구 목록. 식구 ID, 문구, 지금 부를 수 있는지(화면에 없는지)를 이름 지은 순서대로 준다.
+    pub fn menu_family(&self) -> Vec<(u64, String, bool)> {
+        self.family.iter().map(|member| (member.id, format!("{} · {}", member.name, member.species.name()), self.is_away(member))).collect()
     }
 
     /// 펫을 돌려보낸다. 하던 동작을 마치고 가까운 화면 끝으로 달려 나간다.
@@ -168,12 +297,6 @@ impl Colony {
             }
         }
         true
-    }
-
-    /// 가장 늦게 온 펫을 돌려보낸다. 돌려보낸 펫의 ID를 반환한다.
-    pub fn send_away_newest(&mut self) -> Option<u64> {
-        let id = self.pets.iter().filter(|pet| !pet.departing).map(|pet| pet.id).max()?;
-        self.send_away(id).then_some(id)
     }
 
     /// 커서 아래에 있는 펫. 오른쪽 클릭한 펫을 찾을 때 쓴다.
@@ -426,6 +549,173 @@ mod tests {
         let config = WorldConfig { ground_at_screen_bottom: false, ..WorldConfig::default() };
         colony.set_surfaces(surface_service::build_surfaces(&[], &monitors(), None, &config));
         colony
+    }
+
+    fn name(colony: &mut Colony, id: u64, name: &str) -> u64 {
+        let (family, family_id) = colony.named_family(id, name).unwrap();
+        colony.bind_family(id, family_id, family);
+        family_id
+    }
+
+    #[test]
+    fn only_named_pets_are_remembered_and_renaming_keeps_their_identity() {
+        let mut colony = colony(2);
+        colony.populate_if_empty();
+        let id = colony.pets[0].id;
+        assert!(colony.family().is_empty());
+        let family_id = name(&mut colony, id, "  솜이 🐇  ");
+        assert_eq!(colony.family().len(), 1);
+        assert_eq!(colony.pet_name(id), Some("솜이 🐇"));
+        assert_eq!(name(&mut colony, id, "모찌"), family_id);
+        assert_eq!(colony.family().len(), 1);
+        assert_eq!(colony.family()[0].coat, colony.pets[0].coat);
+        assert_eq!(colony.pet_name(colony.pets[1].id), None);
+        let before = colony.family().to_vec();
+        assert!(colony.named_family(id, " ").is_err());
+        assert!(colony.named_family(u64::MAX, "누구").is_err());
+        assert_eq!(colony.family(), before);
+    }
+
+    /// 화면에 없는 식구 count마리를 만든다. 털옷은 첫 펫 것을 쓴다.
+    fn away_family(colony: &mut Colony, species: Species, count: u64) {
+        let coat = colony.pets[0].coat;
+        colony.set_family((1..=count).map(|id| FamilyMember { id, name: format!("식구{}", id), species, coat }).collect());
+    }
+
+    #[test]
+    fn a_restart_can_bring_family_back_without_increasing_the_population() {
+        let mut old = colony(2);
+        old.populate_if_empty();
+        let id = old.adopt(Species::Maltese).unwrap();
+        let family_id = name(&mut old, id, "구름");
+        let member = old.family()[0].clone();
+        let mut restarted = colony(2);
+        restarted.config.visiting_species = Species::ALL.to_vec();
+        restarted.config.visits.family_chance = 1.0;
+        restarted.set_family(old.family().to_vec());
+        restarted.populate_if_empty();
+        assert_eq!(restarted.pets.len(), 2);
+        assert_eq!(restarted.pets[0].family_id, Some(family_id));
+        assert_eq!(restarted.pets[0].species, Species::Maltese);
+        assert_eq!(restarted.pets[0].coat, member.coat);
+        assert_eq!(restarted.pets[1].family_id, None, "식구는 한 마리라 나머지는 새 손님이다");
+    }
+
+    #[test]
+    fn automatic_arrivals_restore_family_and_never_duplicate_a_leaving_member() {
+        let mut colony = social_colony(&[200.0, 700.0]);
+        colony.config.visits.family_chance = 1.0;
+        let id = colony.pets[0].id;
+        let family_id = name(&mut colony, id, "솜이");
+        let member = colony.family()[0].clone();
+        assert!(colony.send_away(id));
+        assert!(!colony.is_away(&member), "아직 화면에 있어 중복해서 오면 안 된다");
+        assert_eq!(colony.call_member(family_id), None);
+        colony.pets.retain(|pet| pet.id != id);
+        colony.config.visits.max_population = 2;
+        colony.config.visits.min_population = 1;
+        colony.visit_left = 0.0;
+        colony.update_visits(DT);
+        let returned = colony.pets.iter().find(|pet| pet.family_id == Some(family_id)).unwrap();
+        assert_ne!(returned.id, id);
+        assert_eq!(returned.species, member.species);
+        assert_eq!(returned.coat, member.coat);
+        assert_eq!(colony.pet_name(returned.id), Some("솜이"));
+        assert!(!colony.is_away(&member));
+    }
+
+    #[test]
+    fn staggered_startup_can_bring_family_too() {
+        let mut old = colony(1);
+        let id = old.adopt(Species::Maltese).unwrap();
+        let family_id = name(&mut old, id, "구름");
+        let config = SimConfig { initial_population: 1, visits: VisitConfig { family_chance: 1.0, ..VisitConfig::default() }, ..SimConfig::default() };
+        let mut restarted = Colony::new(config, monitors(), 42);
+        restarted.set_surfaces(old.surfaces.clone());
+        restarted.set_family(old.family().to_vec());
+        restarted.populate_if_empty();
+        assert_eq!(restarted.pets.len(), 1);
+        assert_eq!(restarted.pets[0].family_id, Some(family_id));
+    }
+
+    /// 식구가 최대 펫 수보다 많아도 화면에 없는 식구만 계속 오지 않고 새 손님이 섞여 온다.
+    #[test]
+    fn new_guests_keep_coming_when_the_family_outnumbers_the_population() {
+        let mut colony = colony(1);
+        colony.populate_if_empty();
+        away_family(&mut colony, Species::Rabbit, 4);
+        let tries = 200;
+        let family = (0..tries).filter(|_| colony.visitor().1.is_some()).count();
+        assert!(family > tries / 4 && family < tries * 3 / 4, "반반에 가까워야 한다: {}", family);
+        colony.config.visits.family_chance = 0.0;
+        assert!((0..tries).all(|_| colony.visitor().1.is_none()));
+        colony.config.visits.family_chance = 1.0;
+        assert!((0..tries).all(|_| colony.visitor().1.is_some()));
+    }
+
+    #[test]
+    fn family_that_does_not_visit_on_its_own_stays_home_until_called() {
+        let mut colony = colony(1);
+        colony.populate_if_empty();
+        colony.config.visits.family_chance = 1.0;
+        away_family(&mut colony, Species::Maltese, 1);
+        // colony()는 토끼만 저절로 오게 한다.
+        assert_eq!(colony.visitor(), (Species::Rabbit, None));
+        let id = colony.call_member(1).unwrap();
+        assert_eq!(colony.pet_name(id), Some("식구1"));
+    }
+
+    #[test]
+    fn the_tray_adopts_a_new_guest_even_when_family_is_away() {
+        let mut colony = colony(1);
+        colony.populate_if_empty();
+        away_family(&mut colony, Species::Rabbit, 2);
+        let id = colony.adopt(Species::Rabbit).unwrap();
+        assert_eq!(colony.pet_name(id), None);
+        assert!(colony.menu_family().iter().all(|(_, _, away)| *away), "새 손님을 데려와도 식구는 그대로 외출 중이다");
+    }
+
+    #[test]
+    fn calling_a_member_brings_that_member_once() {
+        let mut colony = colony(1);
+        colony.populate_if_empty();
+        away_family(&mut colony, Species::Rabbit, 2);
+        assert_eq!(colony.menu_family(), vec![(1, "식구1 · 토끼".to_string(), true), (2, "식구2 · 토끼".to_string(), true)]);
+        let id = colony.call_member(2).unwrap();
+        let pet = colony.pets.iter().find(|pet| pet.id == id).unwrap();
+        assert_eq!((pet.family_id, pet.coat), (Some(2), colony.family()[1].coat));
+        assert_eq!(colony.call_member(2), None, "이미 화면에 있으면 또 부르지 않는다");
+        assert_eq!(colony.call_member(99), None);
+        assert_eq!(colony.menu_family()[1].2, false);
+        assert_eq!(colony.menu_family()[0].2, true);
+    }
+
+    #[test]
+    fn forgetting_a_family_member_leaves_it_on_screen_without_a_name() {
+        let mut colony = colony(1);
+        colony.populate_if_empty();
+        let before = colony.pets[0].clone();
+        name(&mut colony, before.id, "솜이");
+        colony.set_family(Vec::new());
+        assert_eq!(colony.pets[0], before);
+        assert_eq!(colony.pet_name(before.id), None);
+        assert!(colony.menu_family().is_empty());
+    }
+
+    #[test]
+    fn tray_labels_update_on_rename_and_departure_even_if_the_count_does_not_change() {
+        let mut colony = colony(2);
+        colony.populate_if_empty();
+        let (first, second) = (colony.pets[0].id, colony.pets[1].id);
+        let original = colony.menu_pets();
+        name(&mut colony, first, "솜이");
+        assert_ne!(original, colony.menu_pets());
+        name(&mut colony, second, "솜이");
+        let labels = colony.menu_pets();
+        assert_ne!(labels[0].1, labels[1].1, "같은 이름도 고를 수 있어야 한다");
+        assert!(colony.send_away(first));
+        assert_eq!(colony.menu_pets().len(), 1);
+        assert_eq!(colony.menu_pets()[0].0, second);
     }
 
     #[test]
@@ -1172,7 +1462,6 @@ mod tests {
         let mut colony = social_colony(&[500.0]);
         let id = colony.pets[0].id;
         assert!(!colony.send_away(id));
-        assert_eq!(colony.send_away_newest(), None);
         assert!(!colony.pets[0].departing);
     }
 
@@ -1196,15 +1485,6 @@ mod tests {
         }
         assert_eq!(colony.pets().len(), 1);
         assert_eq!(colony.pets()[0].id, other);
-    }
-
-    #[test]
-    fn the_newest_pet_is_sent_away_from_the_tray() {
-        let mut colony = social_colony(&[200.0, 500.0, 800.0]);
-        let newest = colony.pets.iter().map(|pet| pet.id).max().unwrap();
-        assert_eq!(colony.send_away_newest(), Some(newest));
-        assert_ne!(colony.send_away_newest(), Some(newest));
-        assert_eq!(colony.send_away_newest(), None);
     }
 
     #[test]
@@ -1240,7 +1520,7 @@ mod tests {
     }
 
     fn visiting(colony: &mut Colony, min_population: usize, max_population: usize) {
-        colony.config.visits = VisitConfig { min_population, max_population, interval: SecondsRange { min: 1.0, max: 1.0 } };
+        colony.config.visits = VisitConfig { min_population, max_population, interval: SecondsRange { min: 1.0, max: 1.0 }, ..VisitConfig::default() };
         colony.visit_left = 0.0;
     }
 

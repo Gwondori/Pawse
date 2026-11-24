@@ -113,11 +113,13 @@ pub struct VisitConfig {
     pub max_population: usize,
     /// 한 번 오가고 다음에 오가기까지의 시간(초).
     pub interval: SecondsRange,
+    /// 앱을 켤 때와 저절로 놀러 올 때, 화면에 없는 식구가 있으면 식구가 올 확률(0~1). 나머지는 새 손님이 온다.
+    pub family_chance: f64,
 }
 
 impl Default for VisitConfig {
     fn default() -> Self {
-        Self { min_population: 1, max_population: 3, interval: SecondsRange { min: 180.0, max: 600.0 } }
+        Self { min_population: 1, max_population: 3, interval: SecondsRange { min: 180.0, max: 600.0 }, family_chance: 0.5 }
     }
 }
 

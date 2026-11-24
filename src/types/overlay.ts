@@ -19,6 +19,9 @@ export type SurfaceKind = "window" | "ground" | "dock";
 
 export interface PetView {
     id: number;
+    name: string | null;
+    nameVisible: boolean;
+    topHeight: number;
     species: PetSpecies;
     // 발 중앙 x (오버레이 기준 CSS px)
     x: number;

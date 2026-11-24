@@ -2,3 +2,4 @@
 
 pub mod autostart;
 pub mod settings_file;
+pub mod family_file;
