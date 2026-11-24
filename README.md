@@ -1,6 +1,6 @@
 # pawse
 
-현재 버전은 **0.6.0**입니다. 토끼와 함께 말티즈가 놀러 옵니다(그림이 있는 동작만 합니다). [릴리스 노트](docs/release-notes/v0.6.0.md)에 말티즈가 하는 일과 다운로드 안내가 있습니다.
+현재 버전은 **0.7.0**입니다. 펫에게 이름을 지어 줄 수 있고, 이름 지은 펫은 식구로 기억해 같은 모습으로 다시 찾아옵니다. [릴리스 노트](docs/release-notes/v0.7.0.md)에 이름이 보이는 곳과 다운로드 안내가 있습니다.
 
 ![A puppy walking along the top edge of a window](docs/Running.png)
 
