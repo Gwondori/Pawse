@@ -1083,13 +1083,27 @@ mod tests {
     }
 
     #[test]
-    fn a_neighbor_without_a_sniffing_drawing_is_not_greeted() {
-        let mut colony = social_colony(&[300.0, 400.0]);
-        colony.pets[1].species = Species::Maltese;
+    fn wider_neighbors_greet_across_the_same_gap_between_bodies() {
+        // 말티즈는 몸이 넓어 토끼 둘의 인사 거리(body_size * greeting_ratio = 104) 안으로 들어올 수 없다. 몸 사이 틈이 같으면 인사한다.
+        let mut mixed = social_colony(&[300.0, 415.0]);
+        mixed.pets[1].species = Species::Maltese;
+        mixed.tick(DT);
+        assert!(mixed.pets.iter().all(|pet| pet.behavior == Behavior::Fidget(Fidget::Sniff)));
+        assert_eq!((mixed.pets[0].facing, mixed.pets[1].facing), (Facing::Right, Facing::Left));
+
+        let mut pair = social_colony(&[300.0, 435.0]);
+        pair.pets[0].species = Species::Maltese;
+        pair.pets[1].species = Species::Maltese;
+        pair.tick(DT);
+        assert!(pair.pets.iter().all(|pet| pet.behavior == Behavior::Fidget(Fidget::Sniff)));
+
+        // 틈이 그보다 벌어져 있으면 인사하지 않는다.
+        let mut apart = social_colony(&[300.0, 430.0]);
+        apart.pets[1].species = Species::Maltese;
         for _ in 0..60
         {
-            colony.tick(DT);
-            assert!(colony.pets.iter().all(|pet| pet.behavior == Behavior::Idle));
+            apart.tick(DT);
+            assert!(apart.pets.iter().all(|pet| pet.behavior == Behavior::Idle));
         }
     }
 

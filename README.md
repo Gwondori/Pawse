@@ -42,14 +42,14 @@ picked up with the mouse.
   count fixed. A pet that comes on its own (or at launch) is one of the named
   family members who are away, with the chance set in the settings (50% by
   default); otherwise it is a new rabbit or Maltese, picked at random.
-- **Species** — rabbits and a Maltese. The Maltese has only four drawings so
-  far (standing, walking, galloping, jumping), so it only walks, runs, jumps
-  and stands: it does not do the small moves, sit or lie down, sniff the
-  cursor, greet with its nose or nap with others. Stroking it works but shows
-  it standing, a click makes it hop, and picking it up shows its leaping
-  frames. Both walk and run at the same speed; the Maltese is drawn 1.5 times
-  as wide as a rabbit (120pt against 80pt), so side by side its face is about
-  as high as the rabbit's.
+- **Species** — rabbits and a Maltese. The Maltese does everything a rabbit
+  does except rolling onto its back: it looks around, sniffs, scratches an
+  ear, sits down to doze (little blue z's float up), lies down to sleep,
+  enjoys being stroked (pink hearts), rears up when clicked and paddles its
+  legs when picked up. It also sniffs the cursor, greets other pets with its
+  nose and naps beside them. Both walk and run at the same speed; the Maltese
+  is drawn 1.5 times as wide as a rabbit (120pt against 80pt), so side by
+  side its face is about as high as the rabbit's.
 - **토끼끼리 상호작용** — 같은 발판의 이어진 구간에서 가까워지면 서로 마주 보고
   킁킁거리거나, 걸어서 따라가고 달리며 술래를 바꿉니다. 자거나 조는 토끼 옆에
   빈자리가 있으면 다가가 함께 쉽니다. 이동 중에는 몸이 겹치기 전에 돌아서며,
@@ -90,12 +90,14 @@ picked up with the mouse.
 Pets are drawn from PNG sprite sheets, one folder per species:
 `public/sprites/rabbit/` and `public/sprites/maltese/`, each with its own
 `sprite.json`, as described in [docs/sprite-contract.md](docs/sprite-contract.md).
-The original sheets are kept in `assets/sprites/<species>/`, outside the build,
-and `python3 scripts/sprites/clean_sheets.py --species <species>` turns them
-into the sheets the app reads (it needs numpy, scipy and Pillow; the rabbit is
-the default). Reference drawings for the dogs (a nureongi and a Maltese) are in
-`assets/sprites/models/`, and the plan for the rest of their sheets is in
-[docs/puppy-sprite-plan.md](docs/puppy-sprite-plan.md).
+The rabbit's original sheets are kept in `assets/sprites/rabbit/`, outside the
+build, and `python3 scripts/sprites/clean_sheets.py` turns them into the sheets
+the app reads (it needs numpy, scipy and Pillow). The Maltese sheets are cut
+from videos generated with ComfyUI in a separate project and copied in
+unchanged by that project's export tool; `sheets.json` in the folder records
+which clip and frames each sheet came from. Reference drawings for the dogs (a
+nureongi and a Maltese) are in `assets/sprites/models/`, and how the sheets are
+made is in [docs/puppy-sprite-plan.md](docs/puppy-sprite-plan.md).
 
 ## Running it
 

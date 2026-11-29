@@ -55,9 +55,13 @@ const LOUNGE_POSES = ["doze", "sleep", "roll"] as const;
 const LOUNGE_MIN_SECONDS = 8;
 // 걷기와 달리기는 모든 종이 한 주기에 토끼 몸 가로폭(body_size)의 *_stride_ratio배를 *_cycle_seconds 동안 나아가는 속도로 움직인다.
 // 이 값들은 기준 종(토끼)의 그림에서 왔으므로, 토끼는 그림이 그려진 빠르기(ART_FPS)로 재생되고 한 주기 칸 수도 cycle_seconds x ART_FPS와 같다.
-// stepRatio는 자기 몸 가로폭 대비이므로, 몸이 큰 종은 같은 속도에서 칸을 천천히 넘긴다. 발이 미끄러지지 않도록 그림의 한 칸당 발 이동에 맞추되
-// ART_FPS보다 빠르게 재생하지는 않는다(말티즈 걷기는 약 6fps).
-const ART_FPS = 8;
+// stepRatio는 자기 몸 가로폭 대비이므로, 몸이 큰 종은 같은 속도에서 칸을 천천히 넘긴다.
+// ART_FPS는 걷기와 달리기 그림이 그려진 빠르기다. 토끼(sprite flow 시트)는 8fps로 그린 칸이고, 말티즈(ComfyUI 영상에서 뽑은 시트)는 16fps 영상의 이어진 장이다.
+const ART_FPS: Record<PetSpecies, number> = { rabbit: 8, maltese: 16 };
+// 기준 종이 아닌 종은 공통 속도에서 그려진 빠르기의 이 범위 안으로 재생돼야 한다. 벗어나면 stepRatio를 몸 크기에 맞추지 않은 것이다.
+// 걷기는 그림에서 잰 한 칸당 발 이동을 적어 발이 미끄러지지 않게 한다(말티즈 약 13fps).
+// 영상에서 뽑은 달리기는 제자리 뜀박질이라 한 번에 뛰는 거리를 정해 준 것인데, 말티즈는 1초에 두 번 뛰도록 정해 그려진 것보다 조금 빠르다(18fps).
+const PLAYBACK_RANGE = { slowest: 0.5, fastest: 1.25 };
 const REFERENCE_SPECIES: PetSpecies = "rabbit";
 // 종마다 몸 가로폭이 body_size의 몇 배인지. src-tauri/src/pet/model/species.rs의 size_ratio와 같아야 한다.
 const SIZE_RATIOS: Record<PetSpecies, number> = { rabbit: 1, maltese: 1.5 };
@@ -212,14 +216,15 @@ describe.each(PET_SPECIES)("bundled %s sprites", (species) => {
     it("step at the pace the simulation moves, so the feet do not slide", () => {
         for (const [pose, stride] of Object.entries(STRIDES) as [PetPose, { ratio: number; seconds: number }][]) {
             const animation = manifest.poses[pose];
+            const artFps = ART_FPS[species];
             if (species === REFERENCE_SPECIES) {
-                const stepRatio = Number((stride.ratio / (stride.seconds * ART_FPS)).toFixed(6));
+                const stepRatio = Number((stride.ratio / (stride.seconds * artFps)).toFixed(6));
                 expect({ pose, stepRatio: animation.stepRatio }).toEqual({ pose, stepRatio });
-                expect({ pose, seconds: animation.frames.length / ART_FPS }).toEqual({ pose, seconds: stride.seconds });
+                expect({ pose, seconds: animation.frames.length / artFps }).toEqual({ pose, seconds: stride.seconds });
             }
-            // 같은 속도에서 한 칸을 넘기는 빠르기. 그림보다 빠르거나 절반보다 느리면 stepRatio를 몸 크기에 맞추지 않은 것이다.
+            // 같은 속도에서 한 칸을 넘기는 빠르기. 그려진 빠르기에서 PLAYBACK_RANGE 밖이면 stepRatio를 몸 크기에 맞추지 않은 것이다.
             const fps = stride.ratio / stride.seconds / ((animation.stepRatio ?? Number.NaN) * SIZE_RATIOS[species]);
-            expect({ pose, fps: Number(fps.toFixed(6)) <= ART_FPS && fps >= ART_FPS / 2 }).toEqual({ pose, fps: true });
+            expect({ pose, fps: Number(fps.toFixed(6)) <= artFps * PLAYBACK_RANGE.fastest && fps >= artFps * PLAYBACK_RANGE.slowest }).toEqual({ pose, fps: true });
         }
     });
 
@@ -241,12 +246,12 @@ describe.each(PET_SPECIES)("bundled %s sprites", (species) => {
 });
 
 describe("bundled sprite species", () => {
-    it("draw every move a rabbit makes, while a maltese has only the moves drawn so far", () => {
+    it("draw every move a rabbit makes, while a maltese has every move but rolling over", () => {
         const optional: PetPose[] = ["run", "petted", ...FIDGET_POSES, ...LOUNGE_POSES, "poked", "crouch", "jump", "land"];
         const listed = (species: PetSpecies) => optional.filter((pose) => Object.prototype.hasOwnProperty.call(BUNDLED[species].poses, pose));
         expect(listed("rabbit")).toEqual(optional);
-        // src-tauri/src/pet/model/species.rs: 말티즈는 잔동작과 앉거나 눕는 자세를 하지 않는다. 쓰다듬기는 대기 그림으로 그린다.
-        expect(listed("maltese")).toEqual(["run", "poked", "crouch", "jump", "land"]);
+        // src-tauri/src/pet/model/species.rs: 말티즈는 뒹굴기 그림이 없어 뒹굴지 않는다(강아지에는 넣지 않기로 했다). 나머지는 모두 제 그림으로 그린다.
+        expect(listed("maltese")).toEqual(optional.filter((pose) => pose !== "roll"));
     });
 });
 

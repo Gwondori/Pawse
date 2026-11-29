@@ -18,6 +18,8 @@ const MALTESE_SIZE_RATIO: f64 = 1.5;
 const MALTESE_HEIGHT_RATIO: f64 = 0.65;
 /// 말티즈 서 있는 그림에서 머리(귀 포함)는 발에서 앞으로 0.48, 뒤로 0.1, 위로 0.24~0.62 몸폭 범위에 있다. 조금 넉넉히 잡았다.
 const MALTESE_HEAD_AREA: HeadArea = HeadArea { front: 0.5, back: 0.15, top: 0.65, bottom: 0.2 };
+/// 말티즈가 앉거나 눕는 자세. 강아지에는 뒹굴기 그림을 넣지 않는다(사용자 결정).
+const MALTESE_LOUNGES: [Lounge; 2] = [Lounge::Doze, Lounge::Sleep];
 
 impl Species {
     pub const ALL: [Species; 2] = [Species::Rabbit, Species::Maltese];
@@ -35,8 +37,7 @@ impl Species {
     pub fn fidgets(self) -> &'static [Fidget] {
         match self
         {
-            Species::Rabbit => &Fidget::ALL,
-            Species::Maltese => &[],
+            Species::Rabbit | Species::Maltese => &Fidget::ALL,
         }
     }
 
@@ -45,7 +46,7 @@ impl Species {
         match self
         {
             Species::Rabbit => &Lounge::ALL,
-            Species::Maltese => &[],
+            Species::Maltese => &MALTESE_LOUNGES,
         }
     }
 
@@ -118,8 +119,9 @@ mod tests {
     fn rabbits_have_every_move_and_maltese_only_the_drawn_ones() {
         assert!(Fidget::ALL.iter().all(|fidget| Species::Rabbit.can_fidget(*fidget)));
         assert!(Lounge::ALL.iter().all(|lounge| Species::Rabbit.can_lounge(*lounge)));
-        assert!(Species::Maltese.fidgets().is_empty());
-        assert!(Species::Maltese.lounges().is_empty());
+        assert!(Fidget::ALL.iter().all(|fidget| Species::Maltese.can_fidget(*fidget)));
+        assert_eq!(Species::Maltese.lounges(), [Lounge::Doze, Lounge::Sleep]);
+        assert!(!Species::Maltese.can_lounge(Lounge::Roll));
     }
 
     #[test]

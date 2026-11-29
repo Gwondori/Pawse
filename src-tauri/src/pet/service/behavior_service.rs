@@ -294,19 +294,37 @@ mod tests {
     }
 
     #[test]
-    fn a_species_without_those_drawings_never_fidgets_lounges_or_sniffs() {
+    fn a_species_only_picks_the_moves_it_has_drawings_for() {
+        // 말티즈는 잔동작 셋과 졸기·자기 그림이 있고 뒹굴기 그림은 없다.
         let config = SimConfig { walk_chance: 0.0, lounge_chance: 0.5, fidget_chance: 1.0, ..SimConfig::default() };
         let mut rng = StdRng::seed_from_u64(5);
         let mut pet = resting_pet();
         pet.species = Species::Maltese;
-        for _ in 0..100
+        let mut fidgets = Vec::new();
+        let mut lounges = Vec::new();
+        for _ in 0..200
         {
             choose_next(&mut pet, &config, &mut rng);
-            assert_eq!(pet.behavior, Behavior::Idle);
+            match pet.behavior
+            {
+                Behavior::Fidget(kind) if !fidgets.contains(&kind) => fidgets.push(kind),
+                Behavior::Lounge(kind) if !lounges.contains(&kind) => lounges.push(kind),
+                _ => {}
+            }
         }
+        assert_eq!(fidgets.len(), Fidget::ALL.len());
+        assert_eq!(lounges.len(), Species::Maltese.lounges().len());
+        assert!(!lounges.contains(&Lounge::Roll));
+    }
+
+    #[test]
+    fn a_species_with_a_sniffing_drawing_sniffs_at_the_cursor() {
+        let config = SimConfig::default();
+        let mut pet = resting_pet();
+        pet.species = Species::Maltese;
         let cursor_x = pet.x + 10.0;
         sniff_at(&mut pet, cursor_x, &config);
-        assert_eq!((pet.behavior, pet.curiosity_cooldown), (Behavior::Idle, 0.0));
+        assert_eq!((pet.behavior, pet.facing, pet.curiosity_cooldown), (Behavior::Fidget(Fidget::Sniff), Facing::Right, config.sniff_cooldown));
     }
 
     #[test]

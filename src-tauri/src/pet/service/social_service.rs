@@ -142,7 +142,7 @@ impl SocialState {
             let b = pets.iter().find(|pet| pet.id == second).unwrap();
             // 코 인사는 킁킁거리는 그림이 있는 종끼리만 한다.
             let can_sniff = a.species.can_fidget(Fidget::Sniff) && b.species.can_fidget(Fidget::Sniff);
-            let greeting = can_sniff && matches!(a.behavior, Behavior::Idle | Behavior::Walk) && matches!(b.behavior, Behavior::Idle | Behavior::Walk) && distance >= spacing_service::separation(a, b, config) && distance <= config.body_size * config.social.greeting_ratio;
+            let greeting = can_sniff && matches!(a.behavior, Behavior::Idle | Behavior::Walk) && matches!(b.behavior, Behavior::Idle | Behavior::Walk) && distance >= spacing_service::separation(a, b, config) && distance <= greeting_reach(a, b, config);
             let new = if greeting
             {
                 Some(Interaction { first, second, kind: InteractionKind::Greeting, left: config.fidget_seconds, expected: [a.behavior, b.behavior] })
@@ -452,6 +452,12 @@ fn toward(from: f64, to: f64) -> Facing {
 /// 따라가는 개체가 앞 개체 뒤에 멈추는 거리. 몸이 큰 종끼리는 follow_gap_ratio보다 몸 간격이 넓을 수 있으므로 그보다 가까이 가지 않는다.
 fn follow_gap(first: &Pet, second: &Pet, config: &SimConfig) -> f64 {
     (config.body_size * config.social.follow_gap_ratio).max(spacing_service::separation(first, second, config))
+}
+
+/// 코 인사를 시작하는 두 개체 중심 사이의 가장 먼 거리. 토끼 둘이면 body_size * greeting_ratio 그대로다.
+/// 몸이 넓은 종은 그 거리 안으로 들어올 수 없으므로, 몸과 몸 사이의 틈이 토끼 둘일 때와 같도록 넓어진 몸폭의 절반씩을 더한다.
+fn greeting_reach(first: &Pet, second: &Pet, config: &SimConfig) -> f64 {
+    config.body_size * config.social.greeting_ratio + ((first.species.body_size(config) + second.species.body_size(config)) / 2.0 - config.body_size)
 }
 
 fn fits(span: Span, x: f64, margin: f64) -> bool {
