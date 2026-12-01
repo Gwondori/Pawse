@@ -1,5 +1,5 @@
 import type { PetFrame } from "./motion";
-import { cellOrigin, frameAt, parseManifest, PET_SPECIES, spriteFolderUrl, spriteManifestUrl, type SpriteManifest } from "./spriteManifest";
+import { cellOrigin, frameAt, parseManifest, PET_SPECIES, spriteFolderUrl, spriteManifestUrl, type SpriteAnimation, type SpriteManifest } from "./spriteManifest";
 import type { PetPose, PetSpecies } from "../../types/overlay";
 
 const JSON_CONTENT_TYPE = "application/json";
@@ -76,6 +76,8 @@ async function loadSheets(species: PetSpecies, manifest: SpriteManifest): Promis
 // 시트들이 모두 서 있는 자세로 시작하므로, 걷다 멈추거나 멈췄다 걸을 때 그림이 튀지 않는다.
 interface ActorState {
     pose: PetPose;
+    // 지금 자세에 쓰는 애니메이션의 번호(SpriteManifest.variants). 자세가 시작될 때 고르고 끝날 때까지 바꾸지 않는다.
+    variant: number;
     // 지금 자세가 시작된 무대 시각(초). 시간에 따라 넘기는 애니메이션의 기준이다.
     poseStartedAt: number;
     lastX: number;
@@ -85,12 +87,20 @@ interface ActorState {
     outroStartedAt: number | null;
 }
 
+// count개 가운데 하나의 번호를 고른다.
+export type VariantPicker = (count: number) => number;
+
+function pickAtRandom(count: number): number {
+    return Math.floor(Math.random() * count);
+}
+
 // 하나의 2D 캔버스에 여러 개체를 스프라이트로 그린다. 개체마다 제 종의 그림을 쓴다.
 export class SpriteStage {
     private readonly actors = new Map<number, ActorState>();
     private clock = 0;
 
-    constructor(private readonly context: CanvasRenderingContext2D, private readonly art: Map<PetSpecies, SpeciesSprites>) {}
+    // pick은 그림이 여러 벌인 자세에서 어느 것을 그릴지 고른다. 기본은 무작위이다.
+    constructor(private readonly context: CanvasRenderingContext2D, private readonly art: Map<PetSpecies, SpeciesSprites>, private readonly pick: VariantPicker = pickAtRandom) {}
 
     // 이 종의 그림이 있는지. 없는 종은 그리지 않으므로 호출한 쪽이 대체 그래픽으로 그린다.
     covers(species: PetSpecies): boolean {
@@ -134,15 +144,16 @@ export class SpriteStage {
             visible.add(id);
             const actor = this.actors.get(id);
             if (!actor) {
-                this.actors.set(id, { pose, poseStartedAt: this.clock, lastX: frame.x, walked: 0, outroStartedAt: outro ? this.clock : null });
+                this.actors.set(id, { pose, variant: this.chooseVariant(frame), poseStartedAt: this.clock, lastX: frame.x, walked: 0, outroStartedAt: outro ? this.clock : null });
                 continue;
             }
             if (actor.pose !== pose) {
                 actor.pose = pose;
+                actor.variant = this.chooseVariant(frame);
                 actor.poseStartedAt = this.clock;
                 actor.walked = 0;
                 actor.outroStartedAt = null;
-            } else if (this.spritesOf(frame).manifest.poses[pose].stepRatio !== undefined) {
+            } else if (this.animationOf(frame, actor).stepRatio !== undefined) {
                 actor.walked += Math.abs(frame.x - actor.lastX);
             }
             if (!outro) {
@@ -163,11 +174,14 @@ export class SpriteStage {
     // 그림이 왼쪽을 보고 있으면 한 번 더 뒤집어 개체가 바라보는 쪽과 맞춘다.
     private drawActor(frame: PetFrame, ratio: number): void {
         const { manifest, images } = this.spritesOf(frame);
-        const animation = manifest.poses[frame.view.pose];
+        const actor = this.actors.get(frame.view.id);
+        if (!actor) {
+            return;
+        }
+        const animation = this.animationOf(frame, actor);
         const sheet = manifest.sheets[animation.sheet];
         const image = images.get(animation.sheet);
-        const actor = this.actors.get(frame.view.id);
-        if (!image || !actor) {
+        if (!image) {
             return;
         }
         const outroSeconds = actor.outroStartedAt === null ? null : this.clock - actor.outroStartedAt;
@@ -177,6 +191,18 @@ export class SpriteStage {
         const mirror = manifest.facing === "left" ? -1 : 1;
         this.context.setTransform(scale * frame.scaleX * mirror, 0, 0, scale, frame.x * ratio, frame.y * ratio);
         this.context.drawImage(image, sx, sy, sheet.cellWidth, sheet.cellHeight, -animation.anchorX, -animation.anchorY, sheet.cellWidth, sheet.cellHeight);
+    }
+
+    // 이 개체가 새로 시작하는 자세에 쓸 애니메이션 번호. 그림이 한 벌뿐이면 고를 것이 없다.
+    private chooseVariant(frame: PetFrame): number {
+        const count = this.spritesOf(frame).manifest.variants[frame.view.pose].length;
+        return count > 1 ? Math.min(Math.max(0, Math.floor(this.pick(count))), count - 1) : 0;
+    }
+
+    // 이 개체가 지금 자세에서 쓰는 애니메이션.
+    private animationOf(frame: PetFrame, actor: ActorState): SpriteAnimation {
+        const animations = this.spritesOf(frame).manifest.variants[actor.pose];
+        return animations[actor.variant] ?? animations[0];
     }
 
     // draw가 그림이 있는 종의 개체만 넘기므로 항상 있다.

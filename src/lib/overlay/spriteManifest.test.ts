@@ -165,6 +165,23 @@ describe("parseManifest", () => {
         expect(() => parseManifest({ ...VALID, poses })).toThrow(/poses.idle.intro\[0\]/);
     });
 
+    it("reads several drawings of one pose and keeps the first as the pose's own", () => {
+        const front = { sheet: "main", frames: [4, 5], fps: 4 };
+        const hind = { sheet: "main", frames: [6, 7], fps: 4 };
+        const manifest = parseManifest({ ...VALID, poses: { ...VALID.poses, groom: [front, hind] } });
+        expect(manifest.variants.groom.map((animation) => animation.frames)).toEqual([[4, 5], [6, 7]]);
+        expect(manifest.poses.groom).toBe(manifest.variants.groom[0]);
+        // 그림이 한 벌인 자세도 같은 꼴로 읽힌다. 그림이 없는 자세는 대신 그리는 자세의 것을 쓴다.
+        expect(manifest.variants.idle).toEqual([manifest.poses.idle]);
+        expect(manifest.variants.sniff).toBe(manifest.variants.idle);
+    });
+
+    it("rejects an empty list of drawings and says which drawing breaks the contract", () => {
+        expect(() => parseManifest({ ...VALID, poses: { ...VALID.poses, groom: [] } })).toThrow(/poses.groom 는 애니메이션 하나이거나/);
+        const poses = { ...VALID.poses, groom: [{ sheet: "main", frames: [4], fps: 4 }, { sheet: "main", frames: [9] }] };
+        expect(() => parseManifest({ ...VALID, poses })).toThrow(/poses.groom\[1\].frames\[0\]/);
+    });
+
     it("assumes the art faces right unless told otherwise", () => {
         expect(parseManifest(VALID).facing).toBe("right");
         expect(parseManifest(PER_SHEET).facing).toBe("left");
@@ -183,6 +200,8 @@ describe.each(PET_SPECIES)("bundled %s sprites", (species) => {
     const manifest = parseManifest(raw);
     // 설정에 직접 적은 자세. 적지 않은 자세는 대신 그리는 자세를 쓰고, 시뮬레이션도 그 동작을 고르지 않는다.
     const drawn = (pose: PetPose) => Object.prototype.hasOwnProperty.call(raw.poses, pose);
+    // 자세마다 그림이 여러 벌일 수 있다(말티즈의 귀 긁기). 길이와 발 위치는 벌마다 모두 맞아야 한다.
+    const drawings = (pose: PetPose) => manifest.variants[pose].map((animation, index) => ({ animation, label: `${pose}[${index}]` }));
 
     it("live in the species folder the overlay reads", () => {
         expect(spriteManifestUrl(species)).toBe(`/sprites/${species}/sprite.json`);
@@ -197,7 +216,7 @@ describe.each(PET_SPECIES)("bundled %s sprites", (species) => {
     });
 
     it("put the feet inside the cell", () => {
-        for (const animation of Object.values(manifest.poses)) {
+        for (const animation of Object.values(manifest.variants).flat()) {
             const sheet = manifest.sheets[animation.sheet];
             expect(animation.anchorX).toBeLessThan(sheet.cellWidth);
             expect(animation.anchorY).toBeLessThan(sheet.cellHeight);
@@ -207,14 +226,17 @@ describe.each(PET_SPECIES)("bundled %s sprites", (species) => {
     it("play each one-shot move exactly as long as the simulation holds it", () => {
         const expected: [PetPose, number][] = [...FIDGET_POSES.map((pose): [PetPose, number] => [pose, FIDGET_SECONDS]), ...ONE_SHOT_SECONDS];
         for (const [pose, length] of expected.filter(([pose]) => drawn(pose))) {
-            const animation = manifest.poses[pose];
-            const seconds = (animation.intro.length + animation.frames.length) / (animation.fps ?? Number.NaN);
-            expect({ pose, seconds }).toEqual({ pose, seconds: length });
+            for (const { animation, label } of drawings(pose)) {
+                const seconds = (animation.intro.length + animation.frames.length) / (animation.fps ?? Number.NaN);
+                expect({ label, seconds }).toEqual({ label, seconds: length });
+            }
         }
     });
 
     it("step at the pace the simulation moves, so the feet do not slide", () => {
         for (const [pose, stride] of Object.entries(STRIDES) as [PetPose, { ratio: number; seconds: number }][]) {
+            // 걷기와 달리기는 그림이 한 벌이다. 벌마다 걸음 폭이 다르면 이 검사를 벌마다 하도록 고친다.
+            expect({ pose, drawings: manifest.variants[pose].length }).toEqual({ pose, drawings: 1 });
             const animation = manifest.poses[pose];
             const artFps = ART_FPS[species];
             if (species === REFERENCE_SPECIES) {
@@ -230,17 +252,19 @@ describe.each(PET_SPECIES)("bundled %s sprites", (species) => {
 
     it("play each outro exactly as long as the simulation holds it", () => {
         for (const [pose, expected] of (Object.entries(OUTRO_SECONDS) as [PetPose, number][]).filter(([pose]) => drawn(pose))) {
-            const animation = manifest.poses[pose];
-            const seconds = animation.outro.length / (animation.fps ?? Number.NaN);
-            expect({ pose, seconds }).toEqual({ pose, seconds: expected });
+            for (const { animation, label } of drawings(pose)) {
+                const seconds = animation.outro.length / (animation.fps ?? Number.NaN);
+                expect({ label, seconds }).toEqual({ label, seconds: expected });
+            }
         }
     });
 
     it("settle down well within the shortest lounge", () => {
         for (const pose of LOUNGE_POSES.filter(drawn)) {
-            const animation = manifest.poses[pose];
-            const seconds = animation.intro.length / (animation.fps ?? Number.NaN);
-            expect(seconds).toBeLessThan(LOUNGE_MIN_SECONDS / 2);
+            for (const { animation } of drawings(pose)) {
+                const seconds = animation.intro.length / (animation.fps ?? Number.NaN);
+                expect(seconds).toBeLessThan(LOUNGE_MIN_SECONDS / 2);
+            }
         }
     });
 });

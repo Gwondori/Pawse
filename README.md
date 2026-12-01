@@ -44,7 +44,8 @@ picked up with the mouse.
   default); otherwise it is a new rabbit or Maltese, picked at random.
 - **Species** — rabbits and a Maltese. The Maltese does everything a rabbit
   does except rolling onto its back: it looks around, sniffs, scratches an
-  ear, sits down to doze (little blue z's float up), lies down to sleep,
+  ear (sometimes with a front paw, sometimes sitting down and using a hind
+  leg), sits down to doze (little blue z's float up), lies down to sleep,
   enjoys being stroked (pink hearts), rears up when clicked and paddles its
   legs when picked up. It also sniffs the cursor, greets other pets with its
   nose and naps beside them. Both walk and run at the same speed; the Maltese

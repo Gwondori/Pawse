@@ -19,6 +19,11 @@ const MANIFEST = parseManifest({
         held: { sheet: "stand", frames: [3] },
         sleep: { sheet: "stand", frames: [1], outro: [2, 3], fps: 10 },
         run: { sheet: "stand", frames: [0, 1], stepRatio: 0.5 },
+        // 같은 자세를 달리 그린 두 벌.
+        groom: [
+            { sheet: "stand", frames: [0, 1], fps: 10 },
+            { sheet: "jump", frames: [1, 0], fps: 10 },
+        ],
     },
 });
 const IMAGES = new Map<string, CanvasImageSource>([
@@ -33,7 +38,7 @@ interface DrawCall {
 }
 
 // 그리기 호출만 기록하는 가짜 캔버스. drawImage 호출 때의 변환 행렬도 함께 남긴다.
-function fakeStage(): { stage: SpriteStage; draws: DrawCall[] } {
+function fakeStage(pick?: (count: number) => number): { stage: SpriteStage; draws: DrawCall[] } {
     const draws: DrawCall[] = [];
     let transform = [1, 0, 0, 1, 0, 0];
     const context = {
@@ -48,7 +53,7 @@ function fakeStage(): { stage: SpriteStage; draws: DrawCall[] } {
         },
     };
     const art = new Map([["rabbit" as PetSpecies, { manifest: MANIFEST, images: IMAGES }]]);
-    return { stage: new SpriteStage(context as unknown as CanvasRenderingContext2D, art), draws };
+    return { stage: new SpriteStage(context as unknown as CanvasRenderingContext2D, art, pick), draws };
 }
 
 function pet(pose: PetPose, x = 100, scaleX = 1, outro = false, species: PetSpecies = "rabbit", id = 1): PetFrame {
@@ -124,6 +129,29 @@ describe("SpriteStage", () => {
         // 마무리가 끝나 같은 자세로 돌아오면 반복 칸을 다시 그린다.
         stage.draw([pet("sleep")], 1, 0.1);
         expect(lastCellX(draws)).toBe(120);
+    });
+
+    it("picks one drawing when a pose with several starts and keeps it until the pose ends", () => {
+        const picks = [1, 0];
+        const asked: number[] = [];
+        const { stage, draws } = fakeStage((count) => {
+            asked.push(count);
+            return picks.shift() ?? 0;
+        });
+        // 그림이 한 벌인 자세는 고르지 않는다.
+        stage.draw([pet("idle")], 1, 0);
+        expect(asked).toEqual([]);
+        // 둘째 벌(jump 시트)을 골랐으면 자세가 이어지는 동안 그 벌의 칸만 그린다.
+        stage.draw([pet("groom")], 1, 0);
+        expect(last(draws).image.slice(0, 4)).toEqual([100, 0, 100, 140]);
+        stage.draw([pet("groom")], 1, 0.1);
+        expect(last(draws).image.slice(0, 4)).toEqual([0, 0, 100, 140]);
+        expect(asked).toEqual([2]);
+        // 자세가 끝났다가 다시 시작되면 새로 고른다.
+        stage.draw([pet("idle")], 1, 0.1);
+        stage.draw([pet("groom")], 1, 0.1);
+        expect(last(draws).image.slice(0, 4)).toEqual([0, 0, 120, 90]);
+        expect(asked).toEqual([2, 2]);
     });
 
     it("counts walking distance from the start of each walk", () => {

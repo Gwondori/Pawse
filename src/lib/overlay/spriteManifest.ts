@@ -74,7 +74,10 @@ export interface SpriteManifest {
     bodyWidth: number;
     facing: ArtFacing;
     sheets: Record<string, SpriteSheetInfo>;
+    // 자세마다 그릴 애니메이션. 그림이 여러 벌인 자세는 그 첫 번째 것이다.
     poses: Record<PetPose, SpriteAnimation>;
+    // 자세마다 고를 수 있는 애니메이션 전부(하나 이상). 자세가 시작될 때마다 그중 하나를 골라 그 자세가 끝날 때까지 쓴다.
+    variants: Record<PetPose, SpriteAnimation[]>;
 }
 
 // JSON 값을 검사해 SpriteManifest로 바꾼다. 계약을 어기면 이유를 담아 예외를 던진다.
@@ -97,12 +100,16 @@ export function parseManifest(raw: unknown): SpriteManifest {
     }
 
     const posesRaw = record(root.poses, "poses");
-    const poses = {} as Record<PetPose, SpriteAnimation>;
+    const variants = {} as Record<PetPose, SpriteAnimation[]>;
     for (const pose of REQUIRED_POSES) {
-        poses[pose] = parseAnimation(posesRaw[pose], `poses.${pose}`, sheets);
+        variants[pose] = parseVariants(posesRaw[pose], `poses.${pose}`, sheets);
     }
     for (const [pose, fallback] of Object.entries(OPTIONAL_POSES) as [PetPose, PetPose][]) {
-        poses[pose] = posesRaw[pose] === undefined ? poses[fallback] : parseAnimation(posesRaw[pose], `poses.${pose}`, sheets);
+        variants[pose] = posesRaw[pose] === undefined ? variants[fallback] : parseVariants(posesRaw[pose], `poses.${pose}`, sheets);
+    }
+    const poses = {} as Record<PetPose, SpriteAnimation>;
+    for (const [pose, animations] of Object.entries(variants) as [PetPose, SpriteAnimation[]][]) {
+        poses[pose] = animations[0];
     }
 
     return {
@@ -110,6 +117,7 @@ export function parseManifest(raw: unknown): SpriteManifest {
         facing: root.facing === undefined ? "right" : oneOf(root.facing, FACINGS, "facing"),
         sheets,
         poses,
+        variants,
     };
 }
 
@@ -120,6 +128,17 @@ function inherited(sheet: Record<string, unknown>, root: Record<string, unknown>
         throw contractError(`${where}.${key} (시트에 없으면 최상위 ${key}) 는 0보다 큰 숫자여야 한다`);
     }
     return value;
+}
+
+// 자세의 값은 애니메이션 하나이거나, 같은 자세를 달리 그린 애니메이션의 배열이다(예: 앞발로 긁기와 뒷발로 긁기).
+function parseVariants(raw: unknown, where: string, sheets: Record<string, SpriteSheetInfo>): SpriteAnimation[] {
+    if (!Array.isArray(raw)) {
+        return [parseAnimation(raw, where, sheets)];
+    }
+    if (raw.length === 0) {
+        throw contractError(`${where} 는 애니메이션 하나이거나 비어 있지 않은 배열이어야 한다`);
+    }
+    return raw.map((item, index) => parseAnimation(item, `${where}[${index}]`, sheets));
 }
 
 function parseAnimation(raw: unknown, where: string, sheets: Record<string, SpriteSheetInfo>): SpriteAnimation {
