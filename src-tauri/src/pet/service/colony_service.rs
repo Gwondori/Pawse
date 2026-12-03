@@ -10,7 +10,7 @@ use crate::pet::model::species::Species;
 use crate::pet::service::stroke_service::StrokeTracker;
 use crate::pet::service::social_service::SocialState;
 use crate::pet::service::physics_service::MovementContext;
-use crate::pet::service::{behavior_service, lifecycle_service, physics_service};
+use crate::pet::service::{behavior_service, lifecycle_service, physics_service, relocation_service};
 use crate::world::model::dto::{MonitorArea, Surface};
 
 /// 커서가 이보다 적게 움직이면 멈춰 있는 것으로 본다(point).
@@ -309,6 +309,19 @@ impl Colony {
         self.surfaces = surfaces;
     }
 
+    /// 모니터 구성을 교체한다. matches는 지금 구성의 화면마다 짝이 된 새 화면의 자리(monitors 안의 순서)다(world의 layout_service).
+    /// 펫은 있던 화면과 함께 옮기고, 화면이 사라진 펫은 남은 화면 위쪽에서 다시 떨어뜨린다. 자리가 바뀐 펫의 공동 행동은 끝낸다.
+    /// 발판은 아직 옛 구성의 것이다. 호출자가 새 구성으로 만든 발판을 이어서 넣어야 한다.
+    pub fn set_monitors(&mut self, monitors: Vec<MonitorArea>, matches: &[Option<usize>]) {
+        let Colony { config, monitors: current, pets, rng, social, .. } = self;
+        let moved: Vec<u64> = pets.iter_mut().filter_map(|pet| relocation_service::relocate(pet, current, &monitors, matches, config, rng).then_some(pet.id)).collect();
+        for id in moved
+        {
+            social.interrupt(id, pets, config, rng);
+        }
+        *current = monitors;
+    }
+
     /// 커서 위치를 알린다. 커서를 모르거나 버튼을 누르고 있으면(펫을 들었거나 다른 것을 끄는 중) None이다.
     pub fn set_cursor(&mut self, cursor: Option<(f64, f64)>) {
         let moved = match (self.cursor, cursor)
@@ -537,7 +550,8 @@ mod tests {
     use crate::pet::model::pet::{Facing, Fidget, Lounge, Outro};
     use crate::utils::geometry::Rect;
     use crate::world::model::config::WorldConfig;
-    use crate::world::service::surface_service;
+    use crate::world::model::dto::SurfaceKey;
+    use crate::world::service::{layout_service, surface_service};
 
     fn monitors() -> Vec<MonitorArea> {
         vec![MonitorArea { index: 0, bounds: Rect::new(0.0, 0.0, 1000.0, 800.0), work: Rect::new(0.0, 25.0, 1000.0, 700.0), scale: 1.0 }]
@@ -782,6 +796,83 @@ mod tests {
         let mut colony = Colony::new(SimConfig::default(), Vec::new(), 42);
         assert_eq!(colony.adopt(Species::Rabbit), None);
         assert!(colony.pets().is_empty());
+    }
+
+    fn screen(index: usize, x: f64, width: f64, height: f64) -> MonitorArea {
+        MonitorArea { index, bounds: Rect::new(x, 0.0, width, height), work: Rect::new(x, 25.0, width, height - 100.0), scale: 1.0 }
+    }
+
+    fn grounds(monitors: &[MonitorArea]) -> Vec<Surface> {
+        surface_service::build_surfaces(&[], monitors, None, &WorldConfig { ground_at_screen_bottom: false, ..WorldConfig::default() })
+    }
+
+    /// 왼쪽 화면(0)과 더 큰 오른쪽 화면(1)의 바닥에 펫이 한 마리씩 서 있는 무리. 펫 ID는 왼쪽, 오른쪽 순서다.
+    fn two_screens() -> (Colony, [u64; 2]) {
+        let monitors = vec![screen(0, 0.0, 1000.0, 800.0), screen(1, 1000.0, 1600.0, 900.0)];
+        let config = SimConfig { initial_population: 2, founder_interval: SecondsRange { min: 0.0, max: 0.0 }, visiting_species: vec![Species::Rabbit], ..SimConfig::default() };
+        let mut colony = Colony::new(config, monitors.clone(), 42);
+        colony.set_surfaces(grounds(&monitors));
+        colony.populate_if_empty();
+        colony.tick(1.0 / 60.0);
+        for (pet, (x, monitor)) in colony.pets.iter_mut().zip([(400.0, &monitors[0]), (1800.0, &monitors[1])])
+        {
+            pet.x = x;
+            pet.y = monitor.work.bottom();
+            pet.footing = Footing::Grounded { surface: SurfaceKey::Ground(monitor.index) };
+            pet.behavior = Behavior::Idle;
+            pet.behavior_left = 100.0;
+        }
+        let ids = [colony.pets[0].id, colony.pets[1].id];
+        (colony, ids)
+    }
+
+    fn change_monitors(colony: &mut Colony, monitors: Vec<MonitorArea>) {
+        let matches = layout_service::match_monitors(colony.monitors(), &monitors);
+        colony.set_monitors(monitors.clone(), &matches);
+        colony.set_surfaces(grounds(&monitors));
+    }
+
+    #[test]
+    fn unplugging_a_monitor_brings_its_pets_to_the_one_that_remains() {
+        let (mut colony, [left, right]) = two_screens();
+        let remaining = vec![screen(0, 0.0, 1000.0, 800.0)];
+        change_monitors(&mut colony, remaining.clone());
+        assert_eq!(colony.monitors(), &remaining[..]);
+        // 남은 화면의 펫은 그대로 서 있고, 사라진 화면의 펫은 남은 화면 위쪽에서 떨어진다.
+        assert_eq!((pet(&colony, left).x, pet(&colony, left).y), (400.0, 725.0));
+        assert!(pet(&colony, left).is_grounded());
+        assert!(pet(&colony, right).is_airborne());
+        assert_eq!(pet(&colony, right).y, remaining[0].work.top());
+        for _ in 0..600
+        {
+            colony.tick(1.0 / 60.0);
+        }
+        for pet in colony.pets()
+        {
+            assert!(pet.is_grounded(), "펫 {} 가 내려서지 못했다", pet.id);
+            assert!(remaining[0].bounds.contains(pet.x, pet.y - 1.0), "펫 {} 가 남은 화면 밖에 있다: ({}, {})", pet.id, pet.x, pet.y);
+        }
+    }
+
+    /// 주 모니터(왼쪽)를 뽑으면 오른쪽 화면이 주 모니터가 되어 좌표 원점이 그 화면으로 옮겨진다.
+    #[test]
+    fn a_pet_keeps_its_place_on_a_screen_whose_coordinates_shifted() {
+        let (mut colony, [_, right]) = two_screens();
+        change_monitors(&mut colony, vec![screen(0, 0.0, 1600.0, 900.0)]);
+        assert_eq!((pet(&colony, right).x, pet(&colony, right).y), (800.0, 825.0));
+        colony.tick(1.0 / 60.0);
+        // 떨어지지 않고 새 순서의 바닥에 그대로 서 있다.
+        assert_eq!(pet(&colony, right).footing, Footing::Grounded { surface: SurfaceKey::Ground(0) });
+        assert_eq!(pet(&colony, right).y, 825.0);
+    }
+
+    #[test]
+    fn plugging_a_monitor_in_leaves_the_pets_alone() {
+        let (mut colony, [left, right]) = two_screens();
+        let before = (pet(&colony, left), pet(&colony, right));
+        change_monitors(&mut colony, vec![screen(0, 0.0, 1000.0, 800.0), screen(1, 1000.0, 1600.0, 900.0), screen(2, 2600.0, 1000.0, 800.0)]);
+        assert_eq!((pet(&colony, left), pet(&colony, right)), before);
+        assert_eq!(colony.monitors().len(), 3);
     }
 
     fn landed_colony() -> Colony {

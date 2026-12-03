@@ -51,6 +51,13 @@ impl Rect {
     pub fn horizontal_span(&self) -> Span {
         Span::new(self.left(), self.right())
     }
+
+    /// 점 (x, y)에서 사각형까지의 거리. 점이 사각형 안에 있으면 0이다.
+    pub fn distance_to(&self, x: f64, y: f64) -> f64 {
+        let dx = (self.left() - x).max(x - self.right()).max(0.0);
+        let dy = (self.top() - y).max(y - self.bottom()).max(0.0);
+        dx.hypot(dy)
+    }
 }
 
 /// 수평 구간 [start, end].
@@ -179,6 +186,15 @@ mod tests {
         assert!(rect.contains(10.0, 10.0));
         assert!(!rect.contains(30.0, 20.0));
         assert!(!rect.contains(20.0, 30.0));
+    }
+
+    #[test]
+    fn rect_distance_is_zero_inside_and_grows_outside() {
+        let rect = Rect::new(10.0, 10.0, 20.0, 20.0);
+        assert_eq!(rect.distance_to(15.0, 25.0), 0.0);
+        assert_eq!(rect.distance_to(40.0, 15.0), 10.0);
+        assert_eq!(rect.distance_to(15.0, 0.0), 10.0);
+        assert_eq!(rect.distance_to(33.0, 34.0), 5.0);
     }
 
     #[test]

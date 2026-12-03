@@ -18,6 +18,9 @@ use crate::world::model::dto::{MonitorArea, WindowInfo};
 pub trait WindowSource: Send {
     /// 현재 화면에 보이는 일반 창 목록을 앞에서 뒤 순서로 반환한다. 자기 프로세스의 창은 제외한다.
     fn visible_windows(&mut self) -> Vec<WindowInfo>;
+
+    /// 모니터 구성이 바뀌었음을 알린다. 창 좌표를 모니터 배율로 바꾸는 플랫폼만 구현한다.
+    fn set_monitors(&mut self, _monitors: &[MonitorArea]) {}
 }
 
 /// Dock 영역을 제공하는 인터페이스.

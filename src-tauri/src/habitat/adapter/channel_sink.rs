@@ -29,6 +29,14 @@ impl ChannelSink {
         }
         log::debug!("오버레이 {} 의 스냅샷 채널을 등록했다.", overlay);
     }
+
+    /// 닫은 오버레이의 Channel을 지운다. 같은 label의 창을 다시 열면 그 창이 새로 등록한다.
+    pub fn forget(&self, overlay: &str) {
+        if let Ok(mut subscribers) = self.subscribers.lock()
+        {
+            subscribers.remove(overlay);
+        }
+    }
 }
 
 impl SnapshotSink for ChannelSink {

@@ -31,12 +31,7 @@ impl MonitorArea {
 /// 물리 px 점 (x, y)가 속한 모니터를 찾는다. 어느 모니터에도 없으면 가장 가까운 모니터이다.
 #[cfg(any(target_os = "windows", test))]
 fn monitor_at_physical(monitors: &[MonitorArea], x: f64, y: f64) -> Option<&MonitorArea> {
-    let distance = |monitor: &MonitorArea| {
-        let area = monitor.physical_bounds();
-        let dx = (area.left() - x).max(x - area.right()).max(0.0);
-        let dy = (area.top() - y).max(y - area.bottom()).max(0.0);
-        dx.hypot(dy)
-    };
+    let distance = |monitor: &MonitorArea| monitor.physical_bounds().distance_to(x, y);
     monitors.iter().min_by(|a, b| distance(a).total_cmp(&distance(b)))
 }
 

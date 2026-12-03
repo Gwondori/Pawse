@@ -26,6 +26,12 @@ picked up with the mouse.
   to the end.
 - **Moving windows** — a pet keeps its place on the screen and only follows the
   window's height. If the window slides out from under it, it falls.
+- **Plugging monitors in and out** — pawse notices within a
+  couple of seconds when a monitor is added or removed, or when the
+  arrangement, resolution, scaling or the Dock/taskbar area changes. A new
+  screen gets its own ground, pets on a screen that is still there stay where
+  they are on it, and pets on a screen that is gone drop in from the top of one
+  that is left.
 - **Coming and going** — when pawse starts, the first pets come in one at a
   time, each in one of several ways picked at random: walking in from the
   outer edge of the screens along the bottom or along a window that reaches

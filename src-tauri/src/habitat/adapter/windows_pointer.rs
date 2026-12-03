@@ -36,4 +36,8 @@ impl PointerSource for WinPointerSource {
         let (x, y) = physical_to_logical(&self.monitors, f64::from(point.x), f64::from(point.y));
         Some(PointerState { x, y, pressed })
     }
+
+    fn set_monitors(&mut self, monitors: &[MonitorArea]) {
+        self.monitors = monitors.to_vec();
+    }
 }

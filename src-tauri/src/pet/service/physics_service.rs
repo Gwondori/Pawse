@@ -344,8 +344,8 @@ fn is_lost(pet: &Pet, monitors: &[MonitorArea], config: &SimConfig) -> bool {
     lowest.is_finite() && pet.y > lowest + config.rescue_margin
 }
 
-/// 임의 모니터의 작업 영역 위쪽으로 옮겨 다시 떨어뜨린다.
-fn rescue(pet: &mut Pet, monitors: &[MonitorArea], rng: &mut impl Rng) {
+/// 임의 모니터의 작업 영역 위쪽으로 옮겨 다시 떨어뜨린다. 화면 밖으로 떨어진 펫과, 서 있던 화면이 사라진 펫을 데려올 때 쓴다.
+pub fn rescue(pet: &mut Pet, monitors: &[MonitorArea], rng: &mut impl Rng) {
     if monitors.is_empty()
     {
         return;
@@ -355,7 +355,7 @@ fn rescue(pet: &mut Pet, monitors: &[MonitorArea], rng: &mut impl Rng) {
     pet.x = rng.gen_range(span.start..span.end);
     pet.y = monitor.work.top();
     pet.footing = Footing::Airborne { vx: 0.0, vy: 0.0 };
-    log::debug!("개체 {}가 화면 밖으로 떨어져 모니터 {}로 옮겼다.", pet.id, monitor.index);
+    log::debug!("개체 {}를 모니터 {} 위쪽으로 옮겨 다시 떨어뜨린다.", pet.id, monitor.index);
 }
 
 #[cfg(test)]

@@ -46,6 +46,14 @@ function Overlay() {
         let disposed = false;
         let frameId = 0;
         let lastFrameTime: number | null = null;
+        // 마지막으로 캔버스 해상도를 맞춘 화면 배율.
+        let fittedRatio = 0;
+
+        const fit = (ratio: number) => {
+            fitCanvas(spriteCanvas, ratio);
+            fitCanvas(layerCanvas, ratio);
+            fittedRatio = ratio;
+        };
 
         const drawFrame = (time: number) => {
             frameId = 0;
@@ -54,6 +62,10 @@ function Overlay() {
 
             const frames = tracker.sample(time);
             const ratio = window.devicePixelRatio;
+            // 모니터 구성이 바뀌어 창이 배율이 다른 화면으로 옮겨지면, 창 크기는 그대로인 채 배율만 바뀔 수 있다. 이때는 resize가 오지 않는다.
+            if (ratio !== fittedRatio) {
+                fit(ratio);
+            }
             const sprites = stage;
             sprites?.draw(frames, ratio, elapsed);
             // 그림을 불러오지 못한 종은 대체 그래픽으로 그린다.
@@ -80,9 +92,7 @@ function Overlay() {
         };
 
         const resize = () => {
-            const ratio = window.devicePixelRatio;
-            fitCanvas(spriteCanvas, ratio);
-            fitCanvas(layerCanvas, ratio);
+            fit(window.devicePixelRatio);
             scheduleFrame();
         };
 

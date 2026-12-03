@@ -18,7 +18,7 @@ use crate::world::adapter::{create_dock_source, create_window_source, monitor_so
 use crate::world::model::config::WorldConfig;
 use adapter::channel_sink::ChannelSink;
 use adapter::create_pointer_source;
-use adapter::overlay_window::WindowOverlayInput;
+use adapter::overlay_window::{OverlayDisplay, WindowOverlayInput};
 use controller::tray::TrayActions;
 use model::config::HabitatConfig;
 use service::runner::{Runner, RunnerPorts};
@@ -49,6 +49,7 @@ impl HabitatState {
 struct HabitatLoop(#[allow(dead_code)] Ticker);
 
 /// 서식지를 시작한다. 모니터마다 오버레이를 띄우고, 트레이를 설치하고, 시뮬레이션 루프를 돌린다.
+/// 모니터 구성은 루프가 계속 지켜보다가 바뀌면 오버레이와 펫을 새 구성에 맞춘다(service/runner.rs).
 /// 상태는 Arc<HabitatState>로 등록해 설정 창이 바꾼 수치를 적용할 수 있게 한다.
 pub fn start(app: &AppHandle, config: SimConfig, actions: TrayActions) -> tauri::Result<()> {
     let monitors = monitor_source::read_monitors(app)?;
@@ -75,7 +76,8 @@ pub fn start(app: &AppHandle, config: SimConfig, actions: TrayActions) -> tauri:
     let sink = Arc::new(ChannelSink::default());
     app.manage(sink.clone());
 
-    let overlays = adapter::overlay_window::open_overlays(app, &monitors)?;
+    let display = OverlayDisplay::new(app, sink.clone());
+    let overlays = display.open(&monitors)?;
     let population = controller::tray::install(app, state.clone(), actions)?;
     controller::pet_menu::install(app, state.clone());
 
@@ -86,6 +88,7 @@ pub fn start(app: &AppHandle, config: SimConfig, actions: TrayActions) -> tauri:
         sink,
         input: Box::new(WindowOverlayInput::new(app)),
         population: Box::new(population),
+        display: Box::new(display),
     };
     let mut runner = Runner::new(state, ports, overlays, WorldConfig::default(), &habitat_config);
     let ticker = ticker::spawn("habitat-loop", habitat_config.tick_interval, habitat_config.max_step, move |dt| runner.on_tick(dt))?;

@@ -3,7 +3,7 @@
 작업을 이어서 할 때 가장 먼저 읽는 문서다. 지금 상태, 사용자와 정한 원칙, 다음 할 일을 적는다.
 작업을 마치면 "현재 상태"와 "다음 할 일"을 고친다.
 
-기준일: 2026-11-24
+기준일: 2026-12-04
 
 ## 한눈에 보기
 
@@ -12,7 +12,7 @@ macOS용 데스크톱 펫이다. 모니터마다 투명한 오버레이 창을 �
 
 ```
 Rust 루프 (16ms마다, habitat/service/runner.rs)
-  창 목록(33ms)·Dock(500ms)·커서 읽기 → 발판 계산 (world/)
+  모니터 구성(1초, 바뀌면 오버레이와 펫을 새 구성으로) → 창 목록(33ms)·Dock(500ms)·커서 읽기 → 발판 계산 (world/)
   → 커서 처리: 잡기/놓기/클릭, 쓰다듬기용 커서 위치 (habitat/service/pointer_service.rs)
   → 무리 진행: 쓰다듬기 판정, 커서 킁킁 반응, 펫끼리 상호작용, 이웃 간격을 고려한 행동과 물리 (pet/)
   → 모니터별 스냅샷(위치, 자세) → Channel
@@ -31,6 +31,7 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 | `src-tauri/src/pet/service/colony_service.rs`의 `send_away`, `update_departures`, `update_visits` | 돌려보내기, 떠나는 펫이 하던 동작을 마치면 달려 나가게 하기, 저절로 오가기, 처음 펫을 간격을 두고 데려오기(`update_founders`), 화면 옆이나 위에서 들어오게 하기(`arrive`). 등장 방법(`Entrance`, `entrances`, `is_clear`, `pick_entrance`, `spawn_entering`)과 트레이로 데려온 펫의 자리(`spawn_founder`), 떠날 방향은 `lifecycle_service.rs`, 달려 나가는 움직임과 걸어 들어오는 움직임은 `physics_service.rs`의 `step_leaving`, `step_entering` |
 | `src-tauri/src/pet/service/social_service.rs`, `spacing_service.rs` | 두 개체의 공동 행동과 중단·재시도 대기, 몸폭에 따른 이동·착지 공간과 뛰어넘기 구간 확보 |
 | `src-tauri/src/world/` | 창·Dock·모니터에서 발판 만들기. OS별 창 목록은 `adapter/macos.rs`, `adapter/windows.rs` |
+| `src-tauri/src/habitat/service/display_service.rs`, `src-tauri/src/world/service/layout_service.rs`, `src-tauri/src/pet/service/relocation_service.rs`, `src-tauri/src/habitat/adapter/overlay_window.rs` | 실행 중 모니터 구성 변화(2026-12-03). 바뀐 구성이 이어서 읽혀야 받아들이기(`LayoutWatcher`), 옛 화면과 새 화면 짝짓기(`match_monitors`), 펫을 화면과 함께 옮기거나 남은 화면으로 데려오기(`relocate`, `Colony::set_monitors`), 모니터 읽기와 오버레이 창 맞추기(`OverlayDisplay`, 인터페이스는 `DisplayPort`) |
 | `src-tauri/src/pet/model/family.rs`, `src-tauri/src/settings/adapter/family_file.rs`, `src-tauri/src/settings/controller/family.rs` | 이름 지은 식구의 모델·이름 검사, `family.json` 읽기·쓰기, 이름 입력창과 식구 목록 커맨드 |
 | `src/pages/PetName.tsx`, `src/components/settings/FamilyPanel.tsx`, `src/lib/overlay/nameTags.ts` | 우클릭 이름 입력창, 설정 식구 목록, 커서·쓰다듬기에 반응하는 이름표 |
 | `src-tauri/src/settings/` | 설정 창. 설정 파일 읽기·쓰기(`adapter/settings_file.rs`), 자동 실행(`adapter/autostart.rs`), 값 검사(`service/settings_service.rs`), 커맨드와 창 열기(`controller/`) |
@@ -412,6 +413,25 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 
 ## 현재 상태
 
+- 실행 중에 모니터 구성이 바뀌면 따라간다(2026-12-03. v0.8.2로 낸다, 릴리스 노트 `docs/release-notes/v0.8.2.md`). 전에는 앱을 켤 때 한 번만 읽어서, 모니터를 꽂으면 그 화면에 펫이 안 보였고 뽑으면 펫이 없는 화면에 남았다.
+  - 감지: 루프가 1초마다(`monitor_poll_interval`) 모니터 목록을 다시 읽는다. 읽기는 메인 스레드에 맡기고 기다리지 않는다(`DisplayPort::request_monitors`/`take_monitors`, 메인 스레드가 막혀도 펫이 멈추지 않는다).
+    지금 구성과 다른 구성이 두 번(`monitor_settle_reads`) 이어서 똑같이 읽혀야 받아들인다(`LayoutWatcher`). 꽂는 순간이나 절전에서 돌아올 때 잠깐 거쳐 가는 구성은 따라가지 않는다. 모니터가 하나도 없다고 읽히면 지금 구성을 그대로 둔다.
+    개수뿐 아니라 배치, 해상도, 배율, 작업 영역(Dock·작업 표시줄 자리)이 바뀌어도 새 구성으로 본다. 그래서 Dock을 옮기거나 자동 숨김을 바꿔도 바닥이 따라간다(전에는 다시 켜야 했다).
+  - 오버레이(`OverlayDisplay::arrange`): 창 label은 모니터 순서(`overlay-<순서>`) 그대로다. 없는 창은 만들고, 남는 창은 닫고(스냅샷 채널도 지움), 있는 창은 새 영역으로 옮긴다.
+    창을 만드는 일은 메인 스레드를 기다리므로 무리 잠금 밖에서 한다(트레이 메뉴 갱신과 같은 방식). Windows에서 창을 모니터 영역에 붙잡아 두는 처리(`FrameGuards`)는 창마다 목표 영역을 고쳐 쓸 수 있게 바꿨다.
+    오버레이 화면은 배율이 바뀌면 캔버스 해상도를 다시 맞춘다(`Overlay.tsx`의 `fittedRatio`. 크기는 그대로고 배율만 바뀌면 `resize`가 오지 않는다).
+  - 펫(`Colony::set_monitors`, `relocation_service::relocate`): 몸 가운데가 든 화면(없으면 가장 가까운 화면)이 새 구성에 남아 있으면 그 화면이 옮겨진 만큼 함께 옮긴다.
+    주 모니터가 바뀌면(노트북 덮개 닫기, 주 모니터 뽑기) 좌표 원점이 달라져 남은 화면의 좌표도 모두 바뀌는데, 이때도 펫은 그 화면 위 같은 자리에 있다. 그 화면의 바닥에 서 있었으면 바닥 발판(`Ground(순서)`)도 새 순서로 잇는다.
+    화면이 사라진 펫은 남은 화면 위쪽에서 다시 떨어뜨린다(화면 밖으로 떨어진 펫을 데려오던 `physics_service::rescue`를 같이 쓴다). 잡혀 있는 펫과 떠나는 펫은 그대로 둔다. 자리가 바뀐 펫의 공동 행동은 끝낸다.
+    옛 화면과 새 화면은 모양으로 짝짓는다(`match_monitors`): 자리·크기·배율이 같은 것, 다음으로 크기·배율이 같은 것(자리만 옮겨진 화면), 다음으로 왼쪽 위 자리가 같은 것(해상도만 바뀐 화면). OS가 화면의 영구 ID를 주지 않아서다. 크기가 같은 화면 둘 중 하나가 빠지면 어느 쪽인지 가리지 못하지만, 펫이 남은 화면 안에 있게 되는 결과는 같다.
+  - 구성이 바뀐 틱에는 창 목록과 Dock도 새 구성에서 바로 다시 읽어, 옮긴 펫과 발판이 같은 틱에 맞는다. Windows의 창·커서 좌표 변환도 새 배율을 쓴다(`WindowSource::set_monitors`, `PointerSource::set_monitors`).
+  - 검증: `cargo test` 216개(짝짓기 5, 펫 옮기기 5, 무리 3, 감지기 4, 가짜 입출력으로 돌린 루프 3, 거리 계산 1, JSON 글 1 추가), `npx vitest run` 113개, `npx tsc --noEmit -p .`, Windows 대상 `cargo check --all-targets` 통과(경고 없음).
+    사용자의 개발 실행이 새 코드로 다시 켜져 모니터 한 대에서 전처럼 도는 것(잘못된 "구성이 바뀌었다" 없음)까지 로그로 확인했다. **모니터를 실제로 꽂고 뽑는 것은 해 보지 못했다**(이 컴퓨터는 모니터가 한 대다). Windows도 보지 못했다.
+  - 함께 고친 것: 점에서 사각형까지의 거리를 `Rect::distance_to`로 두고, 같은 계산을 하던 `world/model/dto.rs`의 `monitor_at_physical`도 이것을 쓴다.
+    공용 JSON 글 도우미 `utils/json.rs`(들여쓰기 4칸)를 새로 두고, 설정 파일(`settings_service::to_text`)과 식구 파일(`family_file.rs`)에 따로 있던 같은 코드를 이 도우미로 묶었다(2026-12-03, 사용자 승낙). 파일에 쓰는 JSON은 여기로 만든다.
+  - 릴리스에 담는 범위(사용자 결정, 2026-12-04): 이 항목과 JSON 도우미만 v0.8.2로 낸다. 같은 작업 트리에 있는 AI 대화는 진짜 서버로 써 본 뒤 따로 낸다.
+    두 변경이 같은 파일(`runner.rs`, `colony_service.rs`, `habitat/mod.rs` 등)에 섞여 있어, `git worktree add --detach`로 만든 별도 복사본에 AI 부분을 걷어낸 변경만 옮겨 거기서 테스트·커밋·빌드했다.
+    작업 트리의 `main`은 `git reset <새 커밋>`(작업 파일은 그대로 두고 가리키는 커밋만 옮김)으로 따라가게 했다. 위 테스트 개수는 그 복사본의 것이다.
 - v0.8.1 배포 완료(2026-12-02 새벽): 말티즈 귀 긁기의 뒷발 판과 "한 자세에 그림 여러 벌"(아래 항목)을 담았다. 기능 커밋 `79f093e`, 문서 커밋 `aa03e8b`, 릴리스 커밋 `24984d8`.
   `--targets macos,windows --notary-profile developer-id-notary --allow-dirty`로 빌드해 [Gitea 릴리스](https://git.gwondori.org/Public/Pawse/releases/tag/v0.8.1)에
   설치 파일 2개(dmg 45MB, exe 43MB)와 `.sha256` 2개, 노트 본문(`docs/release-notes/v0.8.1.md`)을 올렸다.
@@ -1262,6 +1282,12 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
 펫끼리 네 가지 상호작용은 v0.2.0, 설정 창은 v0.3.0, 돌려보내기와 저절로 오가기는 v0.4.0, 다섯 가지 등장 방법은 v0.5.0, macOS 서명·공증은 v0.5.1, 말티즈는 v0.6.0, 펫 이름과 식구 기억은 v0.7.0, 말티즈의 열두 동작은 v0.8.0, 귀 긁기의 뒷발 판은 v0.8.1로 배포했다. 펫끼리 움직임은 사용자가 실제 앱에서 자연스럽다고 확인했다(2026-11-03).
 간격이나 빈도는 설정 창 고급 탭에서 바로 고쳐 볼 수 있다. 몸폭 80pt 기준 실제 거리는 위 "시뮬레이션 수치" 표에 있다.
 
+0. 모니터 구성 변화 따라가기(2026-12-03 구현, v0.8.2로 냄). 실제 화면에서 확인할 것:
+   - 모니터를 꽂으면 1~2초 뒤 그 화면에 바닥이 생기고 펫이 넘어가는지, 뽑으면 그 화면의 펫이 남은 화면 위에서 떨어지는지. 로그에 `모니터 구성이 바뀌었다`와 `오버레이 … 를 열었다/닫았다`가 남는다.
+   - 노트북 덮개를 닫아 주 모니터가 바뀔 때 외부 모니터의 펫이 제자리에 있는지, 배율이 다른 화면으로 옮겨진 오버레이의 그림이 흐려지거나 크기가 달라지지 않는지.
+   - Dock·작업 표시줄을 옮기거나 자동 숨김을 바꾸면 바닥이 따라가는지(모니터가 한 대여도 볼 수 있다).
+   - Windows: 절전을 드나들 때 구성이 몇 번 바뀌는지(펫이 그때마다 떨어지면 `monitor_settle_reads`를 늘린다), 배율이 다른 모니터 사이의 오버레이 위치, 실행 중에 만든 오버레이 창이 멈추지 않고 뜨는지(루프 스레드에서 만든다).
+   - 알려진 한계: 이름 입력창은 옮기지 않는다(OS가 남은 화면으로 옮긴다). 크기가 같은 화면 둘은 구분하지 못한다.
 0. 이름과 식구 기억(2026-11-23 구현, v0.7.0으로 냄). macOS 개발 실행에서 트레이 메뉴·이름 입력창·이름표는 사용자가 보고 괜찮다고 했다(2026-11-24).
    남은 확인: 실제 앱에서 우클릭 → 이름 짓기/바꾸기, 커서·쓰다듬기 이름표(화면 가장자리 포함),
    트레이의 이름별 돌려보내기와 데려오기(식구 부르기, 화면에 있는 식구는 꺼짐), 설정 “식구 목록”에서 외출한 식구의 이름 변경·기억 지우기를 확인한다.
@@ -1444,7 +1470,8 @@ Rust 루프 (16ms마다, habitat/service/runner.rs)
      어긋난 프로세스는 11-03 아침부터 이틀 켜져 있었고, 그동안 최신 대기 모드(점심, 밤)를 드나들었다. 절전 중 모니터 연결이 끊기거나
      배율 변경이 생겨 Windows가 창을 옮긴 것으로 보지만, 실제 계기는 재현하지 못했다. 예전 구현은 `ScaleFactorChanged`에서만 다시 맞췄고, 그마저 tao가 덮어썼다.
      이제 창이 옮겨지거나 크기가 바뀔 때마다 다시 맞춘다(위 "Windows 좌표"). 다음에 절전에서 돌아온 뒤 로그에 `다시 맞춘다` 줄이 있으면 계기를 확인한 것이다.
-     남은 한계: 모니터 목록과 배율은 실행할 때 한 번만 읽는다. 모니터 배치나 배율이 실제로 바뀌면 발판·오버레이가 옛 값을 따른다(다시 실행하면 맞는다).
+     2026-12-03: 모니터 목록과 배율을 실행 중에도 다시 읽어 오버레이와 발판, 펫을 새 구성에 맞춘다("현재 상태" 맨 위). 모니터 구성이 바뀌면 붙잡아 둘 영역도 새 모니터 영역으로 바뀐다.
+     구성이 바뀌는 1~2초 동안은 옛 영역으로 되돌리려다 `다시 맞춘다` 경고가 남을 수 있다. 회사 PC에서 절전을 드나든 뒤 로그에 `모니터 구성이 바뀌었다`가 몇 번 찍히는지 본다.
    빌드는 맥에서 `npm run release -- --targets windows`(colima 도커 컨테이너에서 cargo-xwin 교차 빌드, 캐시가 있으면 몇 분) 또는 Windows에서 `npm run tauri dev`.
    - 설치 파일은 기본 설정이라 사용자 계정(`%LOCALAPPDATA%`)에 설치되고, WebView2가 없으면 처음 설치할 때 인터넷으로 받는다(폐쇄망 Windows 10은 막힐 수 있다).
      서명이 없어서 SmartScreen 경고가 뜰 수 있다.

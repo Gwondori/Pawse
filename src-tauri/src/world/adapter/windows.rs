@@ -68,6 +68,10 @@ impl WindowSource for WinWindowSource {
         }
         handles.into_iter().filter_map(|hwnd| self.parse_window(hwnd)).collect()
     }
+
+    fn set_monitors(&mut self, monitors: &[MonitorArea]) {
+        self.monitors = monitors.to_vec();
+    }
 }
 
 /// EnumWindows 콜백. 창 핸들을 Z 순서(맨 앞부터)대로 모은다.

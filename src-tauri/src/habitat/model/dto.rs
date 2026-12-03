@@ -14,7 +14,7 @@ pub struct PopulationView {
 }
 
 /// 오버레이 창과 담당 모니터의 연결.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct OverlayBinding {
     pub label: String,
     pub monitor: MonitorArea,
