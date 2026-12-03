@@ -3,11 +3,10 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use serde::Serialize;
-
 use crate::pet::model::config::SimConfig;
 use crate::settings::model::dto::{FieldUnit, FieldView, GroupView, SettingsFile, SETTINGS_VERSION};
 use crate::settings::service::sim_fields::{self, SimField, GROUP_ORDER, ORDERED_PAIRS};
+use crate::utils::json;
 
 /// 값이 기본값과 이만큼(상대 오차) 가까우면 기본값으로 본다. 설정 창의 백분율 환산에서 생기는 오차를 흡수한다.
 const DEFAULT_TOLERANCE: f64 = 1e-9;
@@ -127,14 +126,8 @@ pub fn parse(text: &str) -> serde_json::Result<SettingsFile> {
 
 /// 설정 파일 내용을 사람이 읽기 좋은 JSON(들여쓰기 4칸)으로 만든다.
 pub fn to_text(file: &SettingsFile) -> String {
-    let mut buffer = Vec::new();
-    let formatter = serde_json::ser::PrettyFormatter::with_indent(b"    ");
-    let mut serializer = serde_json::Serializer::with_formatter(&mut buffer, formatter);
     // 문자열 키와 f64 값만 있어 직렬화가 실패하지 않는다. NaN·무한대는 check_value에서 걸러진다.
-    file.serialize(&mut serializer).expect("settings serialize");
-    let mut text = String::from_utf8(buffer).expect("serde_json writes UTF-8");
-    text.push('\n');
-    text
+    json::pretty(file).expect("settings serialize")
 }
 
 fn check_value(key: &str, value: f64) -> Result<&'static SimField, SettingsError> {

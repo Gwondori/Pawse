@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::pet::model::coat::{Coat, CoatPattern, FurColor};
 use crate::pet::model::family::{checked_name, is_family_id, FamilyMember};
 use crate::pet::model::species::Species;
+use crate::utils::json;
 use super::settings_file::SettingsFileStore;
 
 /// 파일 형식 버전. 형식을 바꾸면 올린다. 모르는 버전의 파일은 읽지 않고 덮어쓰지도 않는다.
@@ -111,12 +112,7 @@ fn parse(text: &str) -> Result<Vec<FamilyMember>, String> {
 /// 식구 목록을 사람이 읽기 좋은 JSON(들여쓰기 4칸)으로 만든다.
 fn to_text(members: &[FamilyMember]) -> Result<String, String> {
     let file = FamilyRecord { version: FAMILY_VERSION, members: members.iter().map(to_record).collect() };
-    let mut buffer = Vec::new();
-    let formatter = serde_json::ser::PrettyFormatter::with_indent(b"    ");
-    let mut serializer = serde_json::Serializer::with_formatter(&mut buffer, formatter);
-    file.serialize(&mut serializer).map_err(|error| error.to_string())?;
-    buffer.push(b'\n');
-    String::from_utf8(buffer).map_err(|error| error.to_string())
+    json::pretty(&file).map_err(|error| error.to_string())
 }
 
 pub struct FamilyStore {
