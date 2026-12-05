@@ -141,7 +141,7 @@ impl Entrance {
 
 /// species가 지금 쓸 수 있는 등장 방법을 모두 모은다. 다른 펫과 겹치는지는 보지 않는다(is_clear로 거른다).
 /// 바깥쪽 끝은 그 너머(몸 중심 높이)가 어느 모니터에도 들지 않는 곳이다. 같은 높이로 붙은 모니터 사이 경계나 옆 Dock 뒤에서는 나오지 않는다.
-/// - 걸어 들어오기: 바깥쪽 끝에 닿은 발판 구간 끝마다 하나. 걷는 속도가 0이면 없다.
+/// - 걸어 들어오기: 바깥쪽 끝에 닿은 발판 구간 끝마다 하나. 몸이 다 올라서지 못하는 좁은 구간은 뺀다. 걷는 속도가 0이면 없다.
 /// - 뛰어 들어오기: 모니터 양 끝마다, 그 끝에서 jump_reach 안에 몸이 다 올라설 자리가 있는 창이나 Dock 구간마다 하나. 바닥은 걸어 들어오므로 뺀다.
 /// - Dock 뒤에서 솟기: Dock 구간마다 하나. Dock 위 자리는 무작위이고, 그 아래(뒤)에 받쳐 줄 발판이 있어야 한다.
 /// - 위에서 떨어지기: 임의 모니터 작업 영역 윗변의 무작위 자리 하나.
@@ -154,7 +154,7 @@ pub fn entrances(monitors: &[MonitorArea], surfaces: &[Surface], species: Specie
     {
         for surface in surfaces
         {
-            for span in &surface.spans
+            for span in surface.spans.iter().filter(|span| span.width() >= size)
             {
                 for (x, facing) in [(span.start - half, Facing::Right), (span.end + half, Facing::Left)]
                 {
@@ -510,6 +510,24 @@ mod tests {
         let found = all_entrances(&[monitor(0, 0.0, 800.0)], &surfaces);
         let window_walks: Vec<_> = found.iter().filter(|entrance| entrance.kind() == EntranceKind::PlatformWalk).collect();
         assert_eq!(window_walks, vec![&Entrance::Walk { surface: SurfaceKey::Window(1), x: -half, y: 300.0, facing: Facing::Right }]);
+    }
+
+    /// 화면 끝에 닿았어도 몸이 다 올라서지 못하는 좁은 구간으로는 걸어 들어오지 않는다. 몸이 큰 종은 더 넓은 구간이 필요하다.
+    #[test]
+    fn a_ledge_narrower_than_the_body_is_not_a_way_to_walk_in() {
+        let config = SimConfig::default();
+        let monitors = [monitor(0, 0.0, 800.0)];
+        let window_walks = |species: Species, width: f64| {
+            let surfaces = [ground(0, 725.0, Span::new(0.0, 1000.0)), window(1, 300.0, Span::new(1000.0 - width, 1000.0))];
+            entrances(&monitors, &surfaces, species, &config, &mut StdRng::seed_from_u64(3)).iter().filter(|entrance| entrance.kind() == EntranceKind::PlatformWalk).count()
+        };
+        let rabbit = Species::Rabbit.body_size(&config);
+        let maltese = Species::Maltese.body_size(&config);
+        assert!(rabbit < maltese);
+        assert_eq!(window_walks(Species::Rabbit, rabbit), 1);
+        assert_eq!(window_walks(Species::Rabbit, rabbit - 2.0), 0);
+        assert_eq!(window_walks(Species::Maltese, rabbit), 0, "토끼가 설 수 있는 구간도 말티즈에게는 좁다");
+        assert_eq!(window_walks(Species::Maltese, maltese), 1);
     }
 
     #[test]

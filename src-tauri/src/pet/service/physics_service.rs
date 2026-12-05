@@ -224,17 +224,41 @@ fn step_leaving(pet: &mut Pet, off_edge: bool, key: SurfaceKey, surfaces: &[Surf
 }
 
 /// 놀러 온 펫이 바라보는 쪽으로 걸어 들어온다. 화면 밖(발판 밖)에서도 발판 높이 그대로 걷고, 다른 펫을 피하지 않는다.
-/// 몸 전체가 발판 위에 올라서면 보통 걷기로 바뀐다. 그 사이 발판이 사라지면(모니터 변경) 떨어지고, 화면 밖이면 길 잃은 펫으로 되돌린다.
+/// 몸 가운데가 든 구간에서 몸 전체가 올라서는 자리에 닿으면 보통 걷기로 바뀐다. 구간이 몸보다 좁아졌으면 그 가운데에 닿았을 때 바뀐다.
+/// 그 사이 발판이 사라지거나(모니터 변경, 창 닫힘) 올라설 구간이 걷는 쪽 몸 절반 안에 없어지면(다른 창에 가려짐, 창이 밀려남) 떨어지고,
+/// 화면 밖이면 길 잃은 펫으로 되돌린다. 그러지 않으면 올라설 곳 없이 그 높이로 화면을 가로질러 끝없이 걷는다.
 fn step_entering(pet: &mut Pet, key: SurfaceKey, surfaces: &[Surface], config: &SimConfig, dt: f64, rng: &mut impl Rng) {
     let Some(surface) = surfaces.iter().find(|surface| surface.key == key) else {
         start_fall(pet, 0.0, 0.0);
         return;
     };
+    let sign = pet.facing.sign();
+    let size = pet.species.body_size(config);
     pet.y = surface.y;
-    pet.x += pet.facing.sign() * lifecycle_service::walk_speed(config) * dt;
-    if surface.spans.iter().any(|span| lifecycle_service::standing_span(*span, pet.species.body_size(config)).contains(pet.x))
+    pet.x += sign * lifecycle_service::walk_speed(config) * dt;
+    match surface.span_at(pet.x)
     {
-        behavior_service::walk(pet, config, rng);
+        Some(span) =>
+        {
+            let stand = lifecycle_service::standing_span(span, size);
+            let reached = if sign > 0.0 { pet.x >= stand.start } else { pet.x <= stand.end };
+            if reached
+            {
+                behavior_service::walk(pet, config, rng);
+            }
+        }
+        // 아직 구간에 닿지 않았다. 들어설 때는 구간 끝에서 몸 절반 밖에 서므로, 구간 끝이 그보다 멀면 올라설 곳이 없어진 것이다.
+        None =>
+        {
+            let reachable = surface.spans.iter().any(|span| {
+                let gap = if sign > 0.0 { span.start - pet.x } else { pet.x - span.end };
+                (0.0..=size / 2.0).contains(&gap)
+            });
+            if !reachable
+            {
+                start_fall(pet, 0.0, 0.0);
+            }
+        }
     }
 }
 
@@ -697,6 +721,74 @@ mod tests {
         assert!(x >= half && x < half + step_x + 1e-9, "x={}", x);
         assert_eq!(pet.behavior, Behavior::Walk);
         assert_eq!(pet.facing, Facing::Right);
+    }
+
+    /// 오른쪽 화면 끝 밖에서 왼쪽을 보고 창 윗변(높이 300)으로 걸어 들어오는 펫. 구간 끝(1000)에서 몸 절반 밖에 선다.
+    fn entering_from_the_right(species: Species, config: &SimConfig) -> Pet {
+        let mut pet = pet_at(1000.0 + species.body_size(config) / 2.0, 300.0, Footing::Grounded { surface: SurfaceKey::Window(9) });
+        pet.species = species;
+        pet.facing = Facing::Left;
+        pet.behavior = Behavior::Enter;
+        pet
+    }
+
+    /// 들어오는 동안 구간이 몸보다 좁아져도(다른 창이 안쪽을 가림) 구간 가운데에서 들어오기를 끝낸다. 그 높이로 구간을 지나쳐 허공을 걷지 않는다.
+    #[test]
+    fn an_entering_pet_stops_entering_on_a_ledge_narrower_than_its_body() {
+        let config = SimConfig::default();
+        let mut rng = StdRng::seed_from_u64(3);
+        let species = Species::Maltese;
+        let ledge = Span::new(1000.0 - species.body_size(&config) + 2.0, 1000.0);
+        let surfaces = [window_surface(9, 300.0, ledge), ground_surface()];
+        let mut pet = entering_from_the_right(species, &config);
+        let step_x = lifecycle_service::walk_speed(&config) * DT;
+        let middle = (ledge.start + ledge.end) / 2.0;
+        let mut entered_at = None;
+        for _ in 0..600
+        {
+            step(&mut pet, &surfaces, &[monitor()], &config, DT, &mut rng);
+            if pet.behavior != Behavior::Enter
+            {
+                entered_at = Some(pet.x);
+                break;
+            }
+            assert_eq!((pet.footing, pet.y), (Footing::Grounded { surface: SurfaceKey::Window(9) }, 300.0));
+        }
+        let x = entered_at.expect("들어오기를 끝내지 못하고 계속 걸었다");
+        assert!(x <= middle && x > middle - step_x - 1e-9, "x={}", x);
+        assert_eq!(pet.behavior, Behavior::Walk);
+    }
+
+    /// 들어오는 동안 올라설 구간이 멀어지면(화면 끝 쪽이 다른 창에 가려짐) 떨어진다. 화면 밖에서 떨어진 펫은 화면 안으로 되돌려져 바닥에 선다.
+    #[test]
+    fn an_entering_pet_falls_when_its_ledge_is_no_longer_within_reach() {
+        let config = SimConfig::default();
+        let mut rng = StdRng::seed_from_u64(3);
+        let species = Species::Rabbit;
+        let mut pet = entering_from_the_right(species, &config);
+        let open = [window_surface(9, 300.0, Span::new(600.0, 1000.0)), ground_surface()];
+        for _ in 0..5
+        {
+            step(&mut pet, &open, &[monitor()], &config, DT, &mut rng);
+        }
+        assert_eq!((pet.behavior, pet.footing), (Behavior::Enter, Footing::Grounded { surface: SurfaceKey::Window(9) }));
+
+        let covered = [window_surface(9, 300.0, Span::new(600.0, 800.0)), ground_surface()];
+        step(&mut pet, &covered, &[monitor()], &config, DT, &mut rng);
+        assert!(pet.is_airborne(), "올라설 구간이 몸 절반보다 멀어졌는데 떨어지지 않았다");
+        let mut landed = false;
+        for _ in 0..2000
+        {
+            step(&mut pet, &covered, &[monitor()], &config, DT, &mut rng);
+            if pet.is_grounded()
+            {
+                landed = true;
+                break;
+            }
+        }
+        assert!(landed, "떨어진 펫이 화면 안에 내려앉지 못했다");
+        assert_ne!(pet.behavior, Behavior::Enter);
+        assert!((0.0..=1000.0).contains(&pet.x), "x={}", pet.x);
     }
 
     fn ground() -> Surface {
