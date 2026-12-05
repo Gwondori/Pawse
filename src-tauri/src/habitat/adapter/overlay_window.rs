@@ -99,13 +99,16 @@ impl OverlayDisplay {
     }
 
     /// 이미 있는 오버레이를 모니터 영역으로 옮긴다. 영역이 그대로면 달라지는 것이 없다.
+    /// 크기를 먼저 맞추고 위치를 나중에 맞춘다. macOS는 화면보다 작은 창을 화면 맨 위로 옮기면 메뉴 막대 아래에 놓는다.
+    /// 그 뒤에 크기를 키우면 창이 왼쪽 위를 그대로 둔 채 아래로 커져, 메뉴 막대 높이만큼 내려앉은 채로 남는다.
+    /// 화면과 크기가 같은 창은 맨 위에 그대로 놓인다.
     #[cfg(not(target_os = "windows"))]
     fn place(&self, window: &WebviewWindow, monitor: &MonitorArea) -> tauri::Result<()> {
         use tauri::{LogicalPosition, LogicalSize};
 
         let bounds = &monitor.bounds;
-        window.set_position(LogicalPosition::new(bounds.x, bounds.y))?;
-        window.set_size(LogicalSize::new(bounds.width, bounds.height))
+        window.set_size(LogicalSize::new(bounds.width, bounds.height))?;
+        window.set_position(LogicalPosition::new(bounds.x, bounds.y))
     }
 
     /// 이미 있는 오버레이를 모니터의 물리 px 영역으로 옮긴다.
