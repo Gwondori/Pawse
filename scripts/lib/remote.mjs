@@ -21,6 +21,11 @@ export function parseRemote(url) {
     return { origin: `https://${match[1]}`, ...splitPath(match[2], url) };
 }
 
+/** parseRemote가 준 저장소의 Gitea API 주소. */
+export function apiBase(remote) {
+    return `${remote.origin}/api/v1/repos/${encodeURIComponent(remote.owner)}/${encodeURIComponent(remote.repo)}`;
+}
+
 function splitPath(path, url) {
     const segments = path.split("/").filter(Boolean);
 

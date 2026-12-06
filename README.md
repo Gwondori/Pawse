@@ -389,6 +389,37 @@ release/
 `dist/` is deliberately not used for this: `frontendDist` points at it, so
 installers left there would end up inside the next build's binary.
 
+### Mirroring to GitHub
+
+The Gitea repository is the source; a GitHub repository can follow it as a
+read-only copy.
+
+- **Code and tags** go through Gitea's push mirror (repository *Settings →
+  Repository → Mirror Settings*): enter the GitHub repository URL, open
+  **Authorization** and put the GitHub user name and a personal access token
+  (classic, with `public_repo` and `workflow`) in the user name and password
+  fields, tick **Sync when commits are pushed**, and add the mirror. The mirror
+  force-pushes, so anything changed directly on GitHub is overwritten.
+- **Releases** are not carried by the push mirror. `.github/workflows/mirror-releases.yml`
+  runs on the GitHub side and copies them with `scripts/mirror-releases.mjs`:
+  it reads the Gitea releases without logging in and makes the GitHub releases
+  match: title, notes and attached files. It runs whenever the mirror pushes
+  and once an hour, and does nothing when the two already match.
+  - A release missing on GitHub is created as a draft, filled with its files
+    and then published, oldest first. The first run copies every past release.
+  - A release edited on Gitea is updated, a file that differs is replaced, and
+    a release deleted on Gitea is deleted on GitHub. Tags are left to the push
+    mirror.
+  - A release published less than five minutes ago is given time to finish
+    uploading its files, and a release whose tag has not arrived yet is left
+    for the next run.
+  - The publication date shown on GitHub is the time of the copy, not the
+    original one.
+- To follow a different source, set the repository variable `MIRROR_SOURCE` on
+  GitHub. `node scripts/mirror-releases.mjs --dry-run` (with `MIRROR_SOURCE`,
+  `GITHUB_REPOSITORY` and `GITHUB_API_URL` set) lists what a run would do
+  without changing anything.
+
 ### Building on each OS directly
 
 The same command works without any container when run on the target OS.

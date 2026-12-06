@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseRemote } from "./remote.mjs";
+import { apiBase, parseRemote } from "./remote.mjs";
 
 describe("parseRemote", () => {
     it("parses an https remote", () => {
@@ -35,5 +35,11 @@ describe("parseRemote", () => {
 
     it("rejects a remote without a repository path", () => {
         expect(() => parseRemote("https://git.example.org/")).toThrow(/no repository/);
+    });
+});
+
+describe("apiBase", () => {
+    it("builds the repository's API address", () => {
+        expect(apiBase(parseRemote("https://git.example.org:3000/Public/my-app.git"))).toBe("https://git.example.org:3000/api/v1/repos/Public/my-app");
     });
 });

@@ -59,6 +59,7 @@ AI 행동 지휘 (ai/controller/director.rs, 1초마다 도는 비동기 루프.
 | `docs/sprite-contract.md` | `sprite.json` 형식 |
 | `docs/puppy-sprite-plan.md` | 강아지 시트 제작 계획(동작 목록, 칸 구성, 그리는 규칙) |
 | `docs/release-notes/` | 릴리스 노트(영어, Gitea 릴리스 본문). 올릴 때 `npm run release -- --targets macos,windows --upload --notes-file docs/release-notes/v<버전>.md` |
+| `.github/workflows/mirror-releases.yml`, `scripts/mirror-releases.mjs` | GitHub 미러 쪽에서 돌며 Gitea의 릴리스를 GitHub 릴리스로 옮긴다. 할 일 계산과 흐름은 `scripts/lib/mirror.mjs`, 두 서버와의 통신은 `scripts/lib/mirror-clients.mjs` |
 
 ## 실행과 검증
 
@@ -441,6 +442,21 @@ AI 행동 지휘 (ai/controller/director.rs, 1초마다 도는 비동기 루프.
 
 ## 현재 상태
 
+- GitHub 미러를 준비했다(2026-12-06 밤. **아직 GitHub에서 돌려 보지 못했다**). 사용자가 "gitea에 commit이나 release 진행하면 github에도 그대로 보이게"를 바랐다.
+  - 코드와 태그: Gitea의 푸시 미러가 옮긴다(사용자가 Gitea 저장소 설정에서 켠다). Gitea 문서와 1.23.7 소스로 확인한 것: 푸시 미러는 브랜치·태그·커밋만 옮기고 릴리스는 옮기지 않는다. 강제 푸시라 GitHub에서 직접 고친 것은 덮어쓴다.
+    토큰을 넣는 칸은 주소 칸 아래 접혀 있는 "Authorization"(한국어 번역이 없어 영어로 보인다) 안의 비밀번호 칸이다. 토큰(classic)에는 `public_repo`와 `workflow`가 있어야 한다(워크플로 파일이 든 저장소를 푸시하므로).
+  - 릴리스: `.github/workflows/mirror-releases.yml`이 GitHub에서 `scripts/mirror-releases.mjs`를 돌린다. Gitea의 릴리스 목록을 로그인 없이 읽어 GitHub 릴리스를 같게 만든다(없으면 만들고, 다르면 고치고, 원본에서 지운 것은 지운다).
+    미러가 푸시할 때(`main`, `v*` 태그), 한 시간에 한 번, 손으로 돌릴 때 돈다. Gitea Actions도 `.github/workflows`를 읽으므로 `github.server_url`이 GitHub일 때만 돌게 했다.
+    만들 때는 초안으로 만들어 파일을 다 올린 뒤 공개한다(오래된 것부터, 최신 표시는 `make_latest: legacy`로 GitHub가 날짜와 버전으로 정하게 둔다). 도중에 끊기면 초안으로 남고 다음 실행이 마저 채운다.
+    만든 지 5분이 안 된 원본 릴리스는 파일이 올라가는 중일 수 있어 그만큼 기다린 뒤 옮긴다. 태그가 아직 GitHub에 없는 릴리스는 다음 실행으로 미룬다(태그 없이 만들면 GitHub가 기본 브랜치 끝에 태그를 새로 만든다).
+    원본 목록이 비어 돌아오면 미러를 모두 지우게 되므로 멈춘다. 첨부 파일은 이름과 크기로 견준다. 쓰기는 워크플로의 기본 토큰(`contents: write`)으로 하므로 따로 넣을 토큰이 없다.
+    원본 주소는 워크플로에 적혀 있고, GitHub 저장소 변수 `MIRROR_SOURCE`로 바꿀 수 있다.
+  - 확인한 것: 테스트 21개(할 일 계산 8, 흐름 6, 이 컴퓨터에 띄운 가짜 서버로 두 API와의 통신 6, API 주소 1). `npx vitest run` 151개, `npx tsc --noEmit -p .` 통과.
+    실제 Gitea를 원본으로 `--dry-run`을 돌려 릴리스 12개(파일 48개)를 오래된 순서로 읽는 것, 원본 클라이언트로 내려받은 v0.9.0 파일 4개의 해시가 로컬과 같은 것을 봤다.
+    **GitHub 쪽은 실제로 호출해 보지 못했다**(저장소 주소와 토큰이 없다). 액션 버전(`actions/checkout@v7`, `actions/setup-node@v7`)과 릴리스 API의 모양은 2026-12-06에 공식 페이지로 확인했다.
+  - 남은 것(사용자): GitHub 토큰을 만들어 Gitea에 푸시 미러를 추가한다. 그러면 `main`과 태그 12개가 넘어가고, 워크플로의 첫 실행이 지난 릴리스 12개(첨부 합계 645MB)를 옮긴다. GitHub의 Actions 탭에서 결과를 본다.
+    GitHub의 러너가 Gitea 서버에 닿는지는 그때 알 수 있다(주소는 공인 주소이고 릴리스 API는 로그인 없이 열린다).
+  - `release.mjs`의 `createClient`에도 Gitea API 주소를 만드는 같은 한 줄이 있다. 새로 둔 `remote.mjs`의 `apiBase`를 쓰게 바꿀지는 사용자에게 물었다(릴리스 스크립트는 건드리지 않았다).
 - v0.9.0 배포 완료(2026-12-06 밤): AI 대화와 행동 지휘·먼저 말 걸기(아래 두 항목)를 담았다. 기능 커밋 `923f5c8`, 문서 커밋 `47ba0e6`, 릴리스 커밋 `fbe7301`(태그 `v0.9.0`). 릴리스 노트는 `docs/release-notes/v0.9.0.md`.
   `main`에서 `--targets macos,windows --notary-profile developer-id-notary --docker-context colima-rosetta --allow-dirty`로 빌드하고(커밋하지 않는 그림 폴더 셋이 있어 `--allow-dirty`),
   `--targets macos,windows --no-build --upload --notes-file docs/release-notes/v0.9.0.md --allow-dirty`로 [Gitea 릴리스](https://git.gwondori.org/Public/Pawse/releases/tag/v0.9.0)에
@@ -1488,10 +1504,11 @@ AI 행동 지휘 (ai/controller/director.rs, 1초마다 도는 비동기 루프.
    - 0.4.0(2026-11-13 배포): 돌려보내기, 화면 아래쪽에서 나타나기, 저절로 오가기, 발판 끝에서 몸이 걸치지 않게 하기. 위 "결정 기록"과 "현재 상태" 참고.
      macOS 실제 앱에서 오른쪽 클릭 메뉴, 한 마리일 때 트레이 항목 꺼짐, 발판 끝 돌아서기·뛰어내리기를 사용자가 확인했다(2026-11-14).
      남은 것: Windows에서 오른쪽 클릭 메뉴가 뜨는지와 메뉴를 연 뒤 쓰던 창의 포커스가 그대로인지. 사용자가 다음 출근일에 회사 PC에서 본다.
-   - GitHub에도 내기(사용자 결정 2026-12-06: "0.9.0 낸 뒤 따로"). Gitea의 푸시 미러는 코드와 태그만 옮기고 릴리스(본문, 설치 파일)는 옮기지 않는다.
-     그래서 둘로 나눈다: 코드·태그는 Gitea 저장소 설정의 푸시 미러(푸시할 때마다 동기화)로, 릴리스는 `release.mjs`가 Gitea에 올린 뒤 같은 파일과 본문을 GitHub 릴리스에도 올리게 고친다(`createClient`·`ensureRelease`·`uploadAsset`에 GitHub 쪽을 더한다. 업로드 주소가 `uploads.github.com`인 것이 다르다).
-     2026-12-06에 본 것: Gitea 1.23.7, 저장소는 이미 공개, 전체 52MB에 가장 큰 파일 3.6MB(GitHub 제한 안쪽), 커밋 기록에 키·토큰 모양의 문자열 없음(`assets` 밖), 앱 코드에 저장소 주소 없음, 이 맥의 `gh`는 로그인 안 됨, 저장소에 LICENSE 없음.
-     사용자가 준비할 것: GitHub 저장소와 토큰(채팅에 붙이지 않고 Gitea 설정 화면과 로컬 파일에만 넣는다). 정할 것: 지난 릴리스들도 GitHub에 옮길지, 그림까지 포함한 공개 조건(LICENSE).
+   - GitHub 미러(2026-12-06에 준비함. "현재 상태"의 맨 위 항목). 사용자가 Gitea에 푸시 미러를 추가한 뒤 볼 것:
+     Gitea 미러 설정의 마지막 동기화에 오류가 없는지, GitHub에 `main`과 태그 12개가 왔는지, Actions 탭의 "Mirror releases" 첫 실행이 릴리스 12개를 옮겼는지(실패하면 그 실행의 로그 끝을 본다).
+     그 뒤 릴리스할 때: 평소처럼 Gitea에 올리면 된다. 릴리스 API로 만든 태그가 푸시 미러를 바로 깨우는지는 확인하지 못했다. 릴리스 기록 커밋을 푸시하면 태그도 함께 넘어가고, 그 푸시가 워크플로를 돌린다.
+     푸시가 없어도 Gitea의 주기 동기화와 한 시간 주기 실행이 따라잡는다.
+     정할 것: 그림까지 포함한 공개 조건(저장소에 LICENSE가 없다). `release.mjs`가 `apiBase`를 쓰게 할지.
    - AI. 대화(1단계, 2026-12-03)와 행동 지휘·먼저 말 걸기(2단계, 2026-12-05)를 만들어 v0.9.0(2026-12-06)에 담았다("현재 상태"의 맨 위 세 항목).
      실제 서버로는 대화 3번과 계획 2번이 오가는 것까지 봤다. 아래 순서에서 아직 못 본 것: 만진 뒤의 급한 요청, 이어서 말을 걸면 먼저 건넨 말을 아는지, 화면에서의 모양, 다른 모델, Windows.
      써 볼 때의 순서(사용자의 키가 있어야 한다. 키는 채팅에 붙이지 않고 앱에만 넣는다):
