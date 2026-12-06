@@ -174,6 +174,9 @@ mod tests {
             footing: Footing::Grounded { surface: SurfaceKey::Ground(0) },
             curiosity_cooldown: 0.0,
             departing: false,
+            speech: None,
+            attention_left: 0.0,
+            plan: None,
             family_id: None,
         }
     }

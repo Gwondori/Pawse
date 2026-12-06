@@ -77,6 +77,9 @@ mod tests {
             footing,
             curiosity_cooldown: 0.0,
             departing: false,
+            speech: None,
+            attention_left: 0.0,
+            plan: None,
         }
     }
 

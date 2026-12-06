@@ -103,6 +103,8 @@ pub struct PetView {
     pub pose: Pose,
     /// 자세를 끝내는 마무리 동작(눈 뜨기, 일어나기) 중이다. 그림은 sprite.json의 outro 칸을 한 번 재생한다.
     pub outro: bool,
+    /// 지금 하는 말. 머리 위 말풍선으로 그린다.
+    pub speech: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

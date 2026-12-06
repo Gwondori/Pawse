@@ -3,12 +3,19 @@
 //! GetCursorPos는 물리 px를 돌려주므로(앱은 모니터별 DPI 인식) 창 목록과 같은 방법으로 시뮬레이션 좌표로 바꾼다.
 
 use windows_sys::Win32::Foundation::POINT;
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetDoubleClickTime, VK_LBUTTON, VK_RBUTTON};
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetSystemMetrics, SM_SWAPBUTTON};
 
 use super::PointerSource;
 use crate::habitat::model::input::PointerState;
 use crate::world::model::dto::{physical_to_logical, MonitorArea};
+
+/// 제어판의 더블클릭 간격(GetDoubleClickTime, ms).
+pub fn double_click_interval() -> Option<std::time::Duration> {
+    // SAFETY: 인자 없는 조회 함수이다.
+    let milliseconds = unsafe { GetDoubleClickTime() };
+    (milliseconds > 0).then(|| std::time::Duration::from_millis(u64::from(milliseconds)))
+}
 
 pub struct WinPointerSource {
     monitors: Vec<MonitorArea>,

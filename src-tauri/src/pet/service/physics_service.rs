@@ -83,7 +83,7 @@ fn step_grounded(pet: &mut Pet, key: SurfaceKey, surfaces: &[Surface], config: &
 
     // 다음 행동을 새로 고르는 순간, 옆에 더 높은 발판이 있으면 가끔 그리로 뛰어오른다.
     let previous_behavior = pet.behavior;
-    if !context.managed && behavior_service::advance(pet, config, dt, rng) && rng.gen_bool(config.jump_chance)
+    if !context.managed && behavior_service::advance_among(pet, context.peers, config, dt, rng) && rng.gen_bool(config.jump_chance)
     {
         if let Some((target_x, target_y)) = find_jump_target(pet, surfaces, config)
         {
@@ -411,6 +411,9 @@ mod tests {
             footing,
             curiosity_cooldown: 0.0,
             departing: false,
+            speech: None,
+            attention_left: 0.0,
+            plan: None,
             family_id: None,
         }
     }

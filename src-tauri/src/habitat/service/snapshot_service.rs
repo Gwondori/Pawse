@@ -52,6 +52,7 @@ fn pet_view(pet: &Pet, origin: &Rect, config: &SimConfig) -> Option<PetView> {
         facing: pet.facing.sign(),
         pose,
         outro,
+        speech: pet.speech.as_ref().map(|speech| speech.text.to_string()),
     })
 }
 
@@ -154,6 +155,9 @@ mod tests {
             footing: Footing::Grounded { surface: SurfaceKey::Ground(1) },
             curiosity_cooldown: 0.0,
             departing: false,
+            speech: None,
+            attention_left: 0.0,
+            plan: None,
             family_id: None,
         }
     }

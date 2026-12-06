@@ -3,7 +3,8 @@
 use rand::Rng;
 
 use crate::pet::model::config::SimConfig;
-use crate::pet::model::pet::{Behavior, Facing, Fidget, Launch, Outro, Pet};
+use crate::pet::model::pet::{Behavior, Facing, Fidget, Gesture, Heading, Launch, Outro, Pet, Plan, Speech};
+use crate::pet::service::{lifecycle_service, social_service};
 
 /// 현재 행동 시간이 끝났을 때 다음 행동을 고른다.
 pub fn choose_next(pet: &mut Pet, config: &SimConfig, rng: &mut impl Rng) {
@@ -121,6 +122,170 @@ pub fn sniff_at(pet: &mut Pet, cursor_x: f64, config: &SimConfig) {
     pet.curiosity_cooldown = config.sniff_cooldown;
 }
 
+/// 말을 걸어온 사용자를 seconds 동안 기다린다. 걷거나 달리던 펫은 멈춰 서고, 앉거나 누워 있던 펫은 일어난다.
+/// 잔동작, 쓰다듬기, 놀람처럼 끝까지 가야 하는 동작은 마저 하고, 그 뒤에도 기다리는 동안은 돌아다니지 않는다.
+pub fn attend(pet: &mut Pet, seconds: f64, config: &SimConfig) {
+    pet.attention_left = seconds;
+    match pet.behavior
+    {
+        Behavior::Lounge(kind) => start_outro(pet, Outro::Lounge(kind), config),
+        Behavior::Idle | Behavior::Walk | Behavior::Run =>
+        {
+            pet.behavior = Behavior::Idle;
+            pet.behavior_left = seconds;
+        }
+        _ => {}
+    }
+}
+
+/// 밖에서 시킨 몸짓을 시작한다. 서 있거나 걷거나 달리거나 잔동작 중일 때만 하고, 시작했으면 true를 반환한다.
+/// 종에 그림이 없는 몸짓이거나, 쓰다듬기·놀람·일어나기처럼 끝까지 가야 하는 동작 중이면 하지 않는다.
+/// 몸짓을 시작하면 사용자를 기다리던 것은 끝난다.
+pub fn gesture(pet: &mut Pet, gesture: Gesture, config: &SimConfig, rng: &mut impl Rng) -> bool {
+    if !matches!(pet.behavior, Behavior::Idle | Behavior::Walk | Behavior::Run | Behavior::Fidget(_))
+    {
+        return false;
+    }
+    match gesture
+    {
+        Gesture::Fidget(kind) if pet.species.can_fidget(kind) =>
+        {
+            pet.behavior = Behavior::Fidget(kind);
+            pet.behavior_left = config.fidget_seconds;
+        }
+        Gesture::Lounge(kind) if pet.species.can_lounge(kind) =>
+        {
+            pet.behavior = Behavior::Lounge(kind);
+            pet.behavior_left = config.lounge_time.sample(rng);
+        }
+        Gesture::Walk =>
+        {
+            pet.behavior = Behavior::Walk;
+            pet.behavior_left = config.walk_time.sample(rng);
+        }
+        Gesture::Run =>
+        {
+            pet.behavior = Behavior::Run;
+            pet.behavior_left = config.run_time.sample(rng);
+        }
+        Gesture::Startle =>
+        {
+            pet.behavior = Behavior::Poked;
+            pet.behavior_left = config.poked_seconds;
+        }
+        Gesture::Fidget(_) | Gesture::Lounge(_) => return false,
+    }
+    pet.attention_left = 0.0;
+    true
+}
+
+/// 계획의 단계에 든 말을 한다. 아직 떠 있는 말풍선이 있으면(사용자에게 한 대답을 읽는 중일 수 있다) 덮어쓰지 않고 이 말은 건너뛴다.
+fn speak(pet: &mut Pet, line: Option<Speech>) {
+    if pet.speech.is_none()
+    {
+        pet.speech = line;
+    }
+}
+
+/// 계획의 다음 단계를 시작한다. 계획이 없으면 false를 반환한다. peers는 다른 펫에게 다가가는 단계에서 그 펫을 찾는 데 쓴다.
+/// 그 종에 그림이 없는 몸짓은 서 있는 것으로 대신한다. 단계에 말이 있으면 몸짓과 함께 말한다.
+fn start_planned(pet: &mut Pet, peers: &[Pet], config: &SimConfig, rng: &mut impl Rng) -> bool {
+    let Some(step) = pet.take_step() else {
+        return false;
+    };
+    speak(pet, step.line);
+    // 0이나 숫자가 아닌 값은 평소에 고르던 범위에서 뽑는다.
+    let seconds = Some(step.seconds).filter(|seconds| seconds.is_finite() && *seconds > 0.0);
+    match step.gesture
+    {
+        Some(Gesture::Fidget(kind)) if pet.species.can_fidget(kind) =>
+        {
+            pet.behavior = Behavior::Fidget(kind);
+            pet.behavior_left = config.fidget_seconds;
+        }
+        Some(Gesture::Lounge(kind)) if pet.species.can_lounge(kind) =>
+        {
+            pet.behavior = Behavior::Lounge(kind);
+            // 앉거나 눕는 그림이 끝나기 전에 일어나지 않게 한다.
+            pet.behavior_left = seconds.map_or_else(|| config.lounge_time.sample(rng), |seconds| seconds.max(config.lounge_time.min));
+        }
+        Some(Gesture::Walk) => stride(pet, Behavior::Walk, step.heading, seconds, peers, config, rng),
+        Some(Gesture::Run) => stride(pet, Behavior::Run, step.heading, seconds, peers, config, rng),
+        Some(Gesture::Startle) =>
+        {
+            pet.behavior = Behavior::Poked;
+            pet.behavior_left = config.poked_seconds;
+        }
+        None | Some(Gesture::Fidget(_) | Gesture::Lounge(_)) =>
+        {
+            pet.behavior = Behavior::Idle;
+            pet.behavior_left = seconds.unwrap_or_else(|| config.idle_time.sample(rng));
+        }
+    }
+    true
+}
+
+/// 계획대로 걷거나(Behavior::Walk) 달리기(Behavior::Run) 시작한다.
+/// 다른 펫에게 가는 길이면 그쪽을 보고 코 인사를 나눌 거리까지만 간다. 이미 그만큼 가까우면 그쪽을 보고 선다. 그 펫이 없으면 보던 쪽으로 간다.
+fn stride(pet: &mut Pet, behavior: Behavior, heading: Heading, seconds: Option<f64>, peers: &[Pet], config: &SimConfig, rng: &mut impl Rng) {
+    let (speed, time) = if behavior == Behavior::Run { (lifecycle_service::run_speed(config), config.run_time) } else { (lifecycle_service::walk_speed(config), config.walk_time) };
+    let mut left = seconds.unwrap_or_else(|| time.sample(rng));
+    match heading
+    {
+        Heading::Keep => {}
+        Heading::Left => pet.facing = Facing::Left,
+        Heading::Right => pet.facing = Facing::Right,
+        Heading::Toward(id) =>
+        {
+            if let Some(peer) = peers.iter().find(|peer| peer.id == id && peer.id != pet.id)
+            {
+                pet.facing = if peer.x < pet.x { Facing::Left } else { Facing::Right };
+                let gap = (peer.x - pet.x).abs() - social_service::greeting_reach(pet, peer, config);
+                if gap <= 0.0 || speed <= 0.0
+                {
+                    rest(pet, config, rng);
+                    return;
+                }
+                left = left.min(gap / speed);
+            }
+        }
+    }
+    pet.behavior = behavior;
+    pet.behavior_left = left;
+}
+
+/// 새 계획을 받은 펫이 계획을 곧 시작하게 한다. 서 있거나 걷거나 달리던 펫은 하던 것을 바로 끝낸다.
+/// 앉거나 누운 펫은 첫 단계가 같은 자세면 일어나지 않고 그 단계의 시간만큼 이어 가고, 아니면 일어난다.
+/// 잔동작, 쓰다듬기, 놀람처럼 끝까지 가야 하는 동작은 마저 하고, 사용자를 기다리는 펫은 그대로 기다린다. 계획은 그 뒤에 시작한다.
+pub fn take_up(pet: &mut Pet, config: &SimConfig) {
+    if pet.attention_left > 0.0
+    {
+        return;
+    }
+    match pet.behavior
+    {
+        Behavior::Idle | Behavior::Walk | Behavior::Run => pet.behavior_left = 0.0,
+        Behavior::Lounge(kind) =>
+        {
+            let same = pet.plan.as_ref().and_then(Plan::peek).is_some_and(|step| step.gesture == Some(Gesture::Lounge(kind)));
+            // 같은 자세가 아니면 단계를 꺼내지 않는다. 일어난 뒤에 첫 단계부터 한다.
+            match same.then(|| pet.take_step()).flatten()
+            {
+                Some(step) =>
+                {
+                    if step.seconds.is_finite() && step.seconds > 0.0
+                    {
+                        pet.behavior_left = step.seconds;
+                    }
+                    speak(pet, step.line);
+                }
+                None => start_outro(pet, Outro::Lounge(kind), config),
+            }
+        }
+        _ => {}
+    }
+}
+
 /// 앉거나 누운 펫을 일어나게 한다. 앉거나 누워 있지 않으면 아무것도 하지 않는다.
 pub fn get_up(pet: &mut Pet, config: &SimConfig) {
     if let Behavior::Lounge(kind) = pet.behavior
@@ -158,9 +323,16 @@ pub fn crouch(pet: &mut Pet, target_x: f64, target_y: f64, config: &SimConfig) {
     pet.behavior_left = config.crouch_seconds;
 }
 
-/// 행동 시간을 dt만큼 소모하고, 끝났으면 마무리 동작을 시작하거나 다음 행동을 고른다.
-/// 다음 행동을 새로 골랐으면 true를 반환한다.
+/// 무리 밖에서 펫 한 마리만 진행한다(시험용). 다른 펫에게 다가가는 계획 단계는 상대를 찾지 못한다.
+#[cfg(test)]
 pub fn advance(pet: &mut Pet, config: &SimConfig, dt: f64, rng: &mut impl Rng) -> bool {
+    advance_among(pet, &[], config, dt, rng)
+}
+
+/// 행동 시간을 dt만큼 소모하고, 끝났으면 마무리 동작을 시작하거나 다음 행동을 고른다.
+/// 받아 둔 계획이 있으면 그 다음 단계를 하고, 없으면 무작위로 고른다. 다음 행동을 새로 골랐으면 true를 반환한다.
+pub fn advance_among(pet: &mut Pet, peers: &[Pet], config: &SimConfig, dt: f64, rng: &mut impl Rng) -> bool {
+    pet.attention_left = (pet.attention_left - dt).max(0.0);
     pet.behavior_left -= dt;
     if pet.behavior_left > 0.0
     {
@@ -180,9 +352,18 @@ pub fn advance(pet: &mut Pet, config: &SimConfig, dt: f64, rng: &mut impl Rng) -
             start_outro(pet, outro, config);
             false
         }
+        // 사용자를 기다리는 동안에는 다음 행동을 고르지 않고 제자리에 서 있는다.
+        _ if pet.attention_left > 0.0 =>
+        {
+            rest(pet, config, rng);
+            false
+        }
         _ =>
         {
-            choose_next(pet, config, rng);
+            if !start_planned(pet, peers, config, rng)
+            {
+                choose_next(pet, config, rng);
+            }
             true
         }
     }
@@ -208,7 +389,7 @@ mod tests {
     use super::*;
     use crate::pet::model::coat::{Coat, CoatPattern, FurColor};
     use crate::pet::model::species::Species;
-    use crate::pet::model::pet::{Footing, Lounge};
+    use crate::pet::model::pet::{Footing, Lounge, PlanStep};
     use crate::world::model::dto::SurfaceKey;
     use rand::rngs::StdRng;
     use rand::SeedableRng;
@@ -226,6 +407,9 @@ mod tests {
             footing: Footing::Grounded { surface: SurfaceKey::Ground(0) },
             curiosity_cooldown: 0.0,
             departing: false,
+            speech: None,
+            attention_left: 0.0,
+            plan: None,
             family_id: None,
         }
     }
@@ -249,6 +433,195 @@ mod tests {
         {
             advance(pet, config, STEP, rng);
         }
+    }
+
+    #[test]
+    fn an_attending_pet_stops_gets_up_and_stays_put_until_the_wait_is_over() {
+        // 걷기만 하는 설정이라, 기다리지 않는 펫은 서 있다가 곧 걷는다.
+        let config = SimConfig { walk_chance: 1.0, ..SimConfig::default() };
+        let mut rng = StdRng::seed_from_u64(3);
+        let mut pet = resting_pet();
+        pet.behavior = Behavior::Walk;
+        pet.behavior_left = 4.0;
+        attend(&mut pet, 20.0, &config);
+        assert_eq!((pet.behavior, pet.behavior_left, pet.attention_left), (Behavior::Idle, 20.0, 20.0));
+
+        // 자던 펫은 일어나고, 일어난 뒤 쉬는 시간이 끝나도 기다리는 동안은 걷지 않는다.
+        let mut sleeper = resting_pet();
+        sleeper.behavior = Behavior::Lounge(Lounge::Sleep);
+        sleeper.behavior_left = 15.0;
+        attend(&mut sleeper, 20.0, &config);
+        assert_eq!(sleeper.behavior, Behavior::Outro(Outro::Lounge(Lounge::Sleep)));
+        run(&mut sleeper, &config, 19.0, &mut rng);
+        assert_eq!(sleeper.behavior, Behavior::Idle);
+        run(&mut sleeper, &config, 1.0 + config.idle_time.max, &mut rng);
+        assert_eq!(sleeper.behavior, Behavior::Walk);
+
+        // 잔동작은 마저 한다.
+        let mut groomer = resting_pet();
+        groomer.behavior = Behavior::Fidget(Fidget::Groom);
+        groomer.behavior_left = 3.0;
+        attend(&mut groomer, 20.0, &config);
+        assert_eq!((groomer.behavior, groomer.behavior_left), (Behavior::Fidget(Fidget::Groom), 3.0));
+        run(&mut groomer, &config, 3.0, &mut rng);
+        assert_eq!(groomer.behavior, Behavior::Idle);
+    }
+
+    #[test]
+    fn a_gesture_starts_only_what_the_species_can_draw_and_ends_the_wait() {
+        let config = SimConfig::default();
+        let mut rng = StdRng::seed_from_u64(4);
+        let mut pet = resting_pet();
+        attend(&mut pet, 20.0, &config);
+        assert!(gesture(&mut pet, Gesture::Fidget(Fidget::Groom), &config, &mut rng));
+        assert_eq!((pet.behavior, pet.behavior_left, pet.attention_left), (Behavior::Fidget(Fidget::Groom), config.fidget_seconds, 0.0));
+        assert!(gesture(&mut pet, Gesture::Startle, &config, &mut rng));
+        assert_eq!((pet.behavior, pet.behavior_left), (Behavior::Poked, config.poked_seconds));
+        // 놀라 뛰는 중에는 다른 몸짓을 시작하지 않는다.
+        assert!(!gesture(&mut pet, Gesture::Walk, &config, &mut rng));
+        assert_eq!(pet.behavior, Behavior::Poked);
+
+        let mut maltese = Pet { species: Species::Maltese, ..resting_pet() };
+        attend(&mut maltese, 20.0, &config);
+        assert!(!gesture(&mut maltese, Gesture::Lounge(Lounge::Roll), &config, &mut rng));
+        assert_eq!((maltese.behavior, maltese.attention_left), (Behavior::Idle, 20.0));
+        assert!(gesture(&mut maltese, Gesture::Lounge(Lounge::Doze), &config, &mut rng));
+        assert_eq!(maltese.behavior, Behavior::Lounge(Lounge::Doze));
+        assert!(gesture(&mut resting_pet(), Gesture::Run, &config, &mut rng));
+    }
+
+    fn planned(gesture: Option<Gesture>, seconds: f64) -> PlanStep {
+        PlanStep { gesture, seconds, heading: Heading::Keep, line: None }
+    }
+
+    #[test]
+    fn a_planned_step_is_done_instead_of_a_random_choice() {
+        // 걷기만 고르는 설정이라, 계획이 없으면 서 있다가 걷는다.
+        let config = SimConfig { walk_chance: 1.0, run_chance: 0.0, ..SimConfig::default() };
+        let mut rng = StdRng::seed_from_u64(7);
+        let mut pet = resting_pet();
+        pet.behavior_left = STEP;
+        let line = Speech { text: "안녕".into(), left: 5.0 };
+        pet.plan = Plan::new(vec![
+            PlanStep { line: Some(line.clone()), ..planned(Some(Gesture::Fidget(Fidget::Groom)), 99.0) },
+            planned(None, 5.0),
+            PlanStep { heading: Heading::Right, ..planned(Some(Gesture::Walk), 3.0) },
+            planned(Some(Gesture::Lounge(Lounge::Sleep)), 30.0),
+        ]);
+        // 잔동작은 적힌 시간과 상관없이 그림 길이만큼 한다. 단계에 든 말은 몸짓과 함께 한다.
+        assert!(advance(&mut pet, &config, STEP, &mut rng));
+        assert_eq!((pet.behavior, pet.behavior_left, pet.speech.clone()), (Behavior::Fidget(Fidget::Groom), config.fidget_seconds, Some(line)));
+        run(&mut pet, &config, config.fidget_seconds, &mut rng);
+        assert_eq!((pet.behavior, pet.behavior_left), (Behavior::Idle, 5.0));
+        run(&mut pet, &config, 5.0, &mut rng);
+        assert_eq!((pet.behavior, pet.behavior_left, pet.facing), (Behavior::Walk, 3.0, Facing::Right));
+        run(&mut pet, &config, 3.0, &mut rng);
+        assert_eq!((pet.behavior, pet.behavior_left, pet.plan.clone()), (Behavior::Lounge(Lounge::Sleep), 30.0, None));
+        // 단계가 떨어지면 일어난 뒤 다시 무작위로 고른다.
+        run(&mut pet, &config, 30.0 + config.sleep_outro_seconds + config.idle_time.max, &mut rng);
+        assert_eq!(pet.behavior, Behavior::Walk);
+    }
+
+    #[test]
+    fn a_planned_line_does_not_replace_a_bubble_that_is_still_up() {
+        let config = SimConfig::default();
+        let mut rng = StdRng::seed_from_u64(7);
+        let answer = Speech { text: "아까 물어본 건 말이야…".into(), left: 20.0 };
+        let mut pet = resting_pet();
+        pet.speech = Some(answer.clone());
+        pet.behavior_left = STEP;
+        pet.plan = Plan::new(vec![PlanStep { line: Some(Speech { text: "심심해".into(), left: 5.0 }), ..planned(Some(Gesture::Fidget(Fidget::Look)), 0.0) }]);
+        // 몸짓은 하고, 말만 건너뛴다.
+        assert!(advance(&mut pet, &config, STEP, &mut rng));
+        assert_eq!((pet.behavior, pet.speech), (Behavior::Fidget(Fidget::Look), Some(answer)));
+    }
+
+    #[test]
+    fn a_step_toward_another_pet_walks_only_far_enough_to_greet() {
+        let config = SimConfig::default();
+        let mut rng = StdRng::seed_from_u64(7);
+        let approach = || PlanStep { heading: Heading::Toward(2), ..planned(Some(Gesture::Walk), 30.0) };
+        let mut pet = resting_pet();
+        let friend = Pet { id: 2, x: pet.x + 300.0, ..resting_pet() };
+        let peers = [pet.clone(), friend.clone()];
+        let reach = social_service::greeting_reach(&pet, &friend, &config);
+        pet.plan = Plan::new(vec![approach(), approach()]);
+        pet.behavior_left = STEP;
+        assert!(advance_among(&mut pet, &peers, &config, STEP, &mut rng));
+        let expected = (300.0 - reach) / lifecycle_service::walk_speed(&config);
+        assert_eq!((pet.behavior, pet.facing), (Behavior::Walk, Facing::Right));
+        assert!((pet.behavior_left - expected).abs() < 1e-9 && expected < 30.0, "{} {}", pet.behavior_left, expected);
+
+        // 이미 인사할 만큼 가까우면 걷지 않고 그쪽을 보고 선다.
+        pet.x = friend.x + reach - 1.0;
+        pet.behavior_left = STEP;
+        advance_among(&mut pet, &peers, &config, STEP, &mut rng);
+        assert_eq!((pet.behavior, pet.facing), (Behavior::Idle, Facing::Left));
+
+        // 그 펫이 없으면 보던 쪽으로 적힌 시간만큼 간다.
+        pet.plan = Plan::new(vec![approach()]);
+        pet.behavior_left = STEP;
+        advance_among(&mut pet, &[], &config, STEP, &mut rng);
+        assert_eq!((pet.behavior, pet.behavior_left, pet.facing), (Behavior::Walk, 30.0, Facing::Left));
+    }
+
+    #[test]
+    fn a_step_the_species_cannot_draw_becomes_standing_and_a_missing_time_comes_from_the_usual_range() {
+        let config = SimConfig::default();
+        let mut rng = StdRng::seed_from_u64(7);
+        let mut pet = Pet { species: Species::Maltese, ..resting_pet() };
+        pet.plan = Plan::new(vec![planned(Some(Gesture::Lounge(Lounge::Roll)), 12.0), planned(None, 0.0), planned(Some(Gesture::Run), f64::NAN), planned(Some(Gesture::Lounge(Lounge::Doze)), 1.0), planned(Some(Gesture::Startle), 7.0)]);
+        // 하던 행동이 막 끝난 것처럼 두고 다음 단계를 시작시킨다.
+        let mut next = |pet: &mut Pet| {
+            pet.behavior = Behavior::Idle;
+            pet.behavior_left = STEP;
+            assert!(advance(pet, &config, STEP, &mut rng));
+            (pet.behavior, pet.behavior_left)
+        };
+        // 말티즈에게 없는 뒹굴기는 그 시간만큼 서 있는 것으로 대신한다.
+        assert_eq!(next(&mut pet), (Behavior::Idle, 12.0));
+        let (behavior, left) = next(&mut pet);
+        assert!(behavior == Behavior::Idle && config.idle_time.min <= left && left < config.idle_time.max, "{:?} {}", behavior, left);
+        let (behavior, left) = next(&mut pet);
+        assert!(behavior == Behavior::Run && config.run_time.min <= left && left < config.run_time.max, "{:?} {}", behavior, left);
+        // 앉는 그림이 끝나기 전에 일어나지 않게, 너무 짧은 시간은 늘린다.
+        assert_eq!(next(&mut pet), (Behavior::Lounge(Lounge::Doze), config.lounge_time.min));
+        assert_eq!(next(&mut pet), (Behavior::Poked, config.poked_seconds));
+        assert_eq!(pet.plan, None);
+    }
+
+    #[test]
+    fn a_new_plan_starts_at_once_unless_the_pet_must_finish_what_it_is_doing() {
+        let config = SimConfig::default();
+        let line = Speech { text: "쿨…".into(), left: 4.0 };
+        let with_plan = |behavior: Behavior, left: f64| {
+            let mut pet = resting_pet();
+            pet.behavior = behavior;
+            pet.behavior_left = left;
+            pet.plan = Plan::new(vec![PlanStep { line: Some(line.clone()), ..planned(Some(Gesture::Lounge(Lounge::Doze)), 40.0) }, planned(None, 3.0)]);
+            pet
+        };
+        let remaining = |pet: &Pet| pet.plan.as_ref().map(Plan::remaining);
+        // 걷던 펫은 바로 멈춘다. 다음 틱에 계획의 첫 단계를 시작한다.
+        let mut walker = with_plan(Behavior::Walk, 4.0);
+        take_up(&mut walker, &config);
+        assert_eq!((walker.behavior, walker.behavior_left, remaining(&walker)), (Behavior::Walk, 0.0, Some(2)));
+        // 같은 자세로 쉬던 펫은 일어나지 않고 그 단계의 시간만큼 이어 쉰다.
+        let mut dozer = with_plan(Behavior::Lounge(Lounge::Doze), 2.0);
+        take_up(&mut dozer, &config);
+        assert_eq!((dozer.behavior, dozer.behavior_left, remaining(&dozer), dozer.speech.clone()), (Behavior::Lounge(Lounge::Doze), 40.0, Some(1), Some(line.clone())));
+        // 다른 자세로 쉬던 펫은 일어난다. 계획은 일어난 뒤에 시작한다.
+        let mut sleeper = with_plan(Behavior::Lounge(Lounge::Sleep), 15.0);
+        take_up(&mut sleeper, &config);
+        assert_eq!((sleeper.behavior, remaining(&sleeper)), (Behavior::Outro(Outro::Lounge(Lounge::Sleep)), Some(2)));
+        // 잔동작은 마저 하고, 사용자를 기다리는 펫은 그대로 기다린다.
+        let mut groomer = with_plan(Behavior::Fidget(Fidget::Groom), 3.0);
+        take_up(&mut groomer, &config);
+        assert_eq!((groomer.behavior, groomer.behavior_left), (Behavior::Fidget(Fidget::Groom), 3.0));
+        let mut listener = with_plan(Behavior::Idle, 20.0);
+        listener.attention_left = 20.0;
+        take_up(&mut listener, &config);
+        assert_eq!((listener.behavior_left, remaining(&listener)), (20.0, Some(2)));
     }
 
     #[test]

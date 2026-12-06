@@ -49,6 +49,32 @@ pub trait PopulationListener: Send {
     fn population_changed(&self, view: &PopulationView);
 }
 
+/// 펫에게 말을 거는 창을 여는 인터페이스. 대화는 다른 도메인(ai)이 맡는다.
+pub trait TalkPort: Send {
+    /// 대화를 쓸 수 있는지. 쓸 수 없으면 루프는 두 번째 클릭을 기다리지 않는다.
+    fn enabled(&self) -> bool;
+    /// 펫의 대화창을 연다.
+    fn open(&self, pet_id: u64);
+}
+
+/// OS에 설정된 더블클릭 간격. 읽을 수 없는 플랫폼에서는 None이다.
+#[cfg(target_os = "macos")]
+pub fn double_click_interval() -> Option<std::time::Duration> {
+    macos_pointer::double_click_interval()
+}
+
+/// OS에 설정된 더블클릭 간격. 읽을 수 없는 플랫폼에서는 None이다.
+#[cfg(target_os = "windows")]
+pub fn double_click_interval() -> Option<std::time::Duration> {
+    windows_pointer::double_click_interval()
+}
+
+/// OS에 설정된 더블클릭 간격. 읽을 수 없는 플랫폼에서는 None이다.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub fn double_click_interval() -> Option<std::time::Duration> {
+    None
+}
+
 /// 현재 플랫폼에 맞는 PointerSource를 만든다. macOS 커서 좌표는 이미 시뮬레이션 좌표라 모니터 정보를 쓰지 않는다.
 #[cfg(target_os = "macos")]
 pub fn create_pointer_source(_monitors: &[MonitorArea]) -> Box<dyn PointerSource> {

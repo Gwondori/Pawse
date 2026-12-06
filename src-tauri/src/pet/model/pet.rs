@@ -1,5 +1,7 @@
 //! 펫 개체 모델.
 
+use std::sync::Arc;
+
 use crate::pet::model::coat::Coat;
 use crate::pet::model::species::Species;
 use crate::world::model::dto::SurfaceKey;
@@ -78,6 +80,75 @@ impl Fidget {
     pub const ALL: [Fidget; 3] = [Fidget::Look, Fidget::Sniff, Fidget::Groom];
 }
 
+/// 밖에서 시키는 몸짓. 대화의 답과 함께 고르거나, 행동 계획이 차례로 시킨다.
+/// 종에 그 그림이 없으면 하지 않는다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gesture {
+    Fidget(Fidget),
+    Lounge(Lounge),
+    Walk,
+    Run,
+    /// 제자리에서 폴짝 뛰어오른다. 클릭에 놀랄 때와 같은 그림이다.
+    Startle,
+}
+
+/// 펫이 지금 하는 말. 머리 위 말풍선으로 보인다.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Speech {
+    pub text: Arc<str>,
+    /// 말풍선이 남아 있을 시간(초).
+    pub left: f64,
+}
+
+/// 계획의 한 단계에서 걷거나 달릴 방향.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Heading {
+    /// 지금 바라보는 쪽 그대로.
+    Keep,
+    Left,
+    Right,
+    /// 이 ID의 펫이 있는 쪽. 코 인사를 나눌 만큼 가까워지면 멈춘다.
+    Toward(u64),
+}
+
+/// 밖에서 짜 준 계획의 한 단계. 하던 행동이 끝날 때마다 하나씩 시작한다.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlanStep {
+    /// 할 몸짓. None이면 제자리에 서 있는다.
+    pub gesture: Option<Gesture>,
+    /// 이어 갈 시간(초). 0이면 평소에 고르던 범위에서 뽑는다. 잔동작과 놀라 뛰기는 그림 길이만큼만 하므로 쓰지 않는다.
+    pub seconds: f64,
+    /// 걷거나 달릴 방향.
+    pub heading: Heading,
+    /// 이 단계를 시작하면서 할 말.
+    pub line: Option<Speech>,
+}
+
+/// 펫에게 남은 계획. 펫은 매 틱 복제되므로 단계 목록은 공유하고 다음 차례만 따로 둔다.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Plan {
+    steps: Arc<[PlanStep]>,
+    next: usize,
+}
+
+impl Plan {
+    /// 단계가 하나도 없으면 None이다.
+    pub fn new(steps: Vec<PlanStep>) -> Option<Self> {
+        (!steps.is_empty()).then(|| Self { steps: steps.into(), next: 0 })
+    }
+
+    /// 다음에 할 단계.
+    pub fn peek(&self) -> Option<&PlanStep> {
+        self.steps.get(self.next)
+    }
+
+    /// 아직 하지 않은 단계 수.
+    #[cfg(test)]
+    pub fn remaining(&self) -> usize {
+        self.steps.len().saturating_sub(self.next)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Facing {
     Left,
@@ -134,9 +205,27 @@ pub struct Pet {
     /// 돌려보내기로 해서 떠나는 중이다. 하던 동작(일어나기, 착지 등)을 마치면 화면 끝으로 달려 나가고, 화면을 벗어나면 무리에서 빠진다.
     /// 떠나는 펫은 마우스와 다른 펫에 반응하지 않는다.
     pub departing: bool,
+    /// 지금 하는 말. 시간이 다 되면 사라진다.
+    pub speech: Option<Speech>,
+    /// 말을 걸어온 사용자를 기다리는 남은 시간(초). 이 동안은 하던 동작이 끝나도 돌아다니지 않고 제자리에 서 있는다.
+    pub attention_left: f64,
+    /// 밖에서 짜 준 계획 가운데 아직 하지 않은 단계들. 없으면 다음 행동을 무작위로 고른다.
+    pub plan: Option<Plan>,
 }
 
 impl Pet {
+    /// 계획의 다음 단계를 꺼낸다. 마지막 단계를 꺼내면 계획이 비워진다.
+    pub fn take_step(&mut self) -> Option<PlanStep> {
+        let plan = self.plan.as_mut()?;
+        let step = plan.steps.get(plan.next).cloned();
+        plan.next += 1;
+        if plan.next >= plan.steps.len()
+        {
+            self.plan = None;
+        }
+        step
+    }
+
     pub fn is_grounded(&self) -> bool {
         matches!(self.footing, Footing::Grounded { .. })
     }

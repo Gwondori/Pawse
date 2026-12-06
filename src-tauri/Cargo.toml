@@ -26,6 +26,10 @@ chrono = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rand = "0.8"
+# AI 대화(src/ai/). 요청은 Rust가 보낸다. OS 인증서 저장소와 시스템 프록시를 쓰도록 native-tls와 system-proxy를 켠다(회사망의 TLS 검사·프록시 대응).
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json", "system-proxy", "charset", "http2"] }
+# 다시 시도하기 전의 대기(src/ai/adapter/claude.rs). tauri가 이미 쓰는 런타임이다.
+tokio = { version = "1", features = ["time"] }
 
 # Desktop: save dialog for the log viewer's export (src/logger.rs). Phones have
 # no log viewer window.
@@ -33,6 +37,8 @@ rand = "0.8"
 tauri-plugin-dialog = "2"
 # 설정 창의 로그인할 때 자동 실행(src/settings/adapter/autostart.rs).
 tauri-plugin-autostart = "2"
+# AI 키를 OS 키체인(macOS 키체인, Windows 자격 증명 관리자)에 둔다(src/ai/adapter/keychain.rs).
+keyring = "4"
 
 # iOS: bridge fern logs to os_log so Console.app / Xcode show them (src/logger.rs).
 [target.'cfg(target_os = "ios")'.dependencies]

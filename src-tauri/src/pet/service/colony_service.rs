@@ -1,11 +1,14 @@
 //! 펫 무리 전체의 상태와 진행을 관리한다.
 
+use std::sync::Arc;
+
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
 use crate::pet::model::config::SimConfig;
+use crate::pet::model::event::PetEvent;
 use crate::pet::model::family::{checked_name, FamilyMember, FAMILY_ID_LIMIT};
-use crate::pet::model::pet::{Behavior, Footing, Pet};
+use crate::pet::model::pet::{Behavior, Footing, Gesture, Lounge, Outro, Pet, Plan, PlanStep, Speech};
 use crate::pet::model::species::Species;
 use crate::pet::service::stroke_service::StrokeTracker;
 use crate::pet::service::social_service::SocialState;
@@ -15,6 +18,21 @@ use crate::world::model::dto::{MonitorArea, Surface};
 
 /// 커서가 이보다 적게 움직이면 멈춰 있는 것으로 본다(point).
 const CURSOR_STILL_DISTANCE: f64 = 0.5;
+/// 밖에서 가져가지 않은 채 쌓아 둘 수 있는 일의 수. 넘으면 오래된 것부터 버린다(행동 계획을 쓰지 않으면 아무도 가져가지 않는다).
+const EVENT_LIMIT: usize = 32;
+
+/// 밖에 알릴 일을 적어 둔다. 같은 일이 이미 적혀 있으면 다시 적지 않는다.
+fn note(events: &mut Vec<PetEvent>, event: PetEvent) {
+    if events.contains(&event)
+    {
+        return;
+    }
+    if events.len() >= EVENT_LIMIT
+    {
+        events.remove(0);
+    }
+    events.push(event);
+}
 
 pub struct Colony {
     config: SimConfig,
@@ -33,6 +51,8 @@ pub struct Colony {
     /// 앱을 켤 때 데려올 펫 중 아직 나타나지 않은 수와, 다음 펫이 나타나기까지 남은 시간(초).
     founders_waiting: usize,
     founder_left: f64,
+    /// 밖(행동 계획을 짜는 쪽)에 알릴 일들. take_events로 가져간다.
+    events: Vec<PetEvent>,
     next_id: u64,
     rng: StdRng,
 }
@@ -41,7 +61,7 @@ impl Colony {
     pub fn new(config: SimConfig, monitors: Vec<MonitorArea>, seed: u64) -> Self {
         let mut rng = StdRng::seed_from_u64(seed);
         let visit_left = config.visits.interval.sample(&mut rng);
-        Self { config, monitors, surfaces: Vec::new(), pets: Vec::new(), family: Vec::new(), cursor: None, cursor_still: 0.0, strokes: StrokeTracker::default(), social: SocialState::default(), visit_left, founders_waiting: 0, founder_left: 0.0, next_id: 1, rng }
+        Self { config, monitors, surfaces: Vec::new(), pets: Vec::new(), family: Vec::new(), cursor: None, cursor_still: 0.0, strokes: StrokeTracker::default(), social: SocialState::default(), visit_left, founders_waiting: 0, founder_left: 0.0, events: Vec::new(), next_id: 1, rng }
     }
 
     pub fn config(&self) -> &SimConfig {
@@ -197,6 +217,7 @@ impl Colony {
         let mut pet = lifecycle_service::spawn_founder(id, species, &self.monitors, &self.surfaces, &self.config, &mut self.rng)?;
         Self::restore_member(&mut pet, member);
         self.pets.push(pet);
+        note(&mut self.events, PetEvent::Arrived(id));
         Some(id)
     }
 
@@ -216,6 +237,7 @@ impl Colony {
         Self::restore_member(&mut pet, member);
         log::info!("{} {}의 등장: {}", species.name(), id, entrance.kind().label());
         self.pets.push(pet);
+        note(&mut self.events, PetEvent::Arrived(id));
         Some(id)
     }
 
@@ -290,6 +312,8 @@ impl Colony {
         if let Some(pet) = self.pets.iter_mut().find(|pet| pet.id == id)
         {
             pet.departing = true;
+            pet.plan = None;
+            note(&mut self.events, PetEvent::Departing(id));
             // 잡혀 있었으면 놓는다. 떨어져 착지한 뒤 달려 나간다.
             if pet.is_held()
             {
@@ -344,14 +368,26 @@ impl Colony {
         self.update_departures();
         self.update_petting(dt);
         self.update_curiosity(dt);
-        let Colony { config, monitors, surfaces, pets, rng, social, .. } = self;
+        self.update_speech(dt);
+        let Colony { config, monitors, surfaces, pets, rng, social, events, .. } = self;
         social.prepare(pets, surfaces, config, dt, rng);
         let reservations = social.reservations(pets, config);
         let mut peers = pets.clone();
         for (index, pet) in pets.iter_mut().enumerate()
         {
             let context = MovementContext { peers: &peers, reservations: &reservations, managed: social.manages(pet.id), target_x: social.target_x(pet.id, &peers, config) };
+            let line = pet.speech.as_ref().map(|speech| speech.text.clone());
+            let napping = pet.plan.is_none() && matches!(pet.behavior, Behavior::Lounge(Lounge::Doze | Lounge::Sleep));
             physics_service::step_in_colony(pet, surfaces, monitors, config, dt, rng, &context);
+            // 이번 틱에 계획의 단계를 시작하며 새로 한 말과, 계획 없이 쉬다가 스스로 깬 것을 밖에 알린다.
+            if let Some(speech) = pet.speech.as_ref().filter(|speech| !line.as_ref().is_some_and(|line| Arc::ptr_eq(line, &speech.text)))
+            {
+                note(events, PetEvent::Spoke { id: pet.id, text: speech.text.clone() });
+            }
+            if napping && matches!(pet.behavior, Behavior::Outro(Outro::Lounge(_)))
+            {
+                note(events, PetEvent::Woke(pet.id));
+            }
             peers[index] = pet.clone();
         }
         pets.retain(|pet| {
@@ -441,7 +477,9 @@ impl Colony {
         self.social.interrupt(id, &mut self.pets, &self.config, &mut self.rng);
         if let Some(pet) = self.pets.iter_mut().find(|pet| pet.id == id)
         {
+            pet.plan = None;
             behavior_service::stroke(pet, &self.config);
+            note(&mut self.events, PetEvent::Petted(id));
         }
     }
 
@@ -495,6 +533,7 @@ impl Colony {
         let mut pet = self.pets.remove(index);
         pet.footing = Footing::Held { dx: pet.x - x, dy: pet.y - y };
         pet.behavior = Behavior::Idle;
+        pet.plan = None;
         self.pets.push(pet);
         true
     }
@@ -509,8 +548,73 @@ impl Colony {
         let Some(pet) = self.pets.iter_mut().find(|pet| pet.id == id && pet.is_grounded()) else {
             return false;
         };
+        pet.plan = None;
         behavior_service::poke(pet, &self.config);
+        note(&mut self.events, PetEvent::Poked(id));
         true
+    }
+
+    /// 펫이 말을 한다. seconds 동안 머리 위 말풍선으로 보이고, 하던 말이 있으면 바꾼다.
+    /// 펫이 없거나 떠나는 중이면 false를 반환한다.
+    pub fn say(&mut self, id: u64, text: &str, seconds: f64) -> bool {
+        let Some(pet) = self.pets.iter_mut().find(|pet| pet.id == id && !pet.departing) else {
+            return false;
+        };
+        pet.speech = Some(Speech { text: Arc::from(text), left: seconds });
+        true
+    }
+
+    /// 말을 걸어온 사용자를 seconds 동안 기다리게 한다. 다른 펫과 하던 공동 행동은 끝내고, 받아 둔 계획은 버린다.
+    /// 펫이 없거나 화면을 드나드는 중이면 false를 반환한다. 들려 있거나 공중에 있으면 내려선 뒤부터 기다린다.
+    pub fn attend(&mut self, id: u64, seconds: f64) -> bool {
+        if !self.pets.iter().any(|pet| pet.id == id && !pet.is_passing())
+        {
+            return false;
+        }
+        self.social.interrupt(id, &mut self.pets, &self.config, &mut self.rng);
+        let Some(pet) = self.pets.iter_mut().find(|pet| pet.id == id) else {
+            return false;
+        };
+        pet.plan = None;
+        if pet.is_grounded()
+        {
+            behavior_service::attend(pet, seconds, &self.config);
+        }
+        else
+        {
+            pet.attention_left = seconds;
+        }
+        true
+    }
+
+    /// 발판 위의 펫에게 몸짓을 시킨다. 시작했으면 true를 반환한다.
+    /// 펫이 없거나, 공중에 있거나, 화면을 드나드는 중이거나, 그 종에 그림이 없거나, 끝까지 가야 하는 동작 중이면 false다.
+    pub fn gesture(&mut self, id: u64, gesture: Gesture) -> bool {
+        if !self.pets.iter().any(|pet| pet.id == id && pet.is_grounded() && !pet.is_passing())
+        {
+            return false;
+        }
+        self.social.interrupt(id, &mut self.pets, &self.config, &mut self.rng);
+        let Colony { config, pets, rng, .. } = self;
+        let Some(pet) = pets.iter_mut().find(|pet| pet.id == id && pet.is_grounded()) else {
+            return false;
+        };
+        behavior_service::gesture(pet, gesture, config, rng)
+    }
+
+    /// 말풍선이 남아 있을 시간을 줄이고, 다 된 말은 지운다.
+    fn update_speech(&mut self, dt: f64) {
+        for pet in self.pets.iter_mut()
+        {
+            if let Some(speech) = pet.speech.as_mut()
+            {
+                speech.left -= dt;
+                if speech.left <= 0.0
+                {
+                    pet.speech = None;
+                }
+            }
+        }
     }
 
     /// 잡혀 있는 펫을 커서 위치 (x, y)로 옮긴다. 잡은 지점과 발 사이의 거리는 유지한다.
@@ -532,8 +636,60 @@ impl Colony {
         {
             pet.footing = Footing::Airborne { vx: 0.0, vy: 0.0 };
             released.push(pet.id);
+            note(&mut self.events, PetEvent::Dropped(pet.id));
         }
         released
+    }
+
+    /// 밖에 알릴 일들을 가져간다. 가져간 일은 다시 주지 않는다.
+    pub fn take_events(&mut self) -> Vec<PetEvent> {
+        std::mem::take(&mut self.events)
+    }
+
+    /// 커서가 마지막으로 움직인 뒤 지난 시간(초). 사용자가 자리에 있는지 가늠하는 데 쓴다.
+    pub fn cursor_idle(&self) -> f64 {
+        self.cursor_still
+    }
+
+    /// 펫마다 짜 준 행동 계획을 받는다. 전에 받은 계획은 모두 버린다. 계획을 받은 펫의 수를 반환한다.
+    /// 펫은 하던 행동이 끝날 때마다 계획의 다음 단계를 하고, 단계가 떨어지면 다시 무작위로 고른다.
+    /// 서 있거나 걷던 펫은 계획을 바로 시작한다. 없는 펫과 떠나는 펫의 계획은 버린다.
+    /// 사용자가 쓰다듬거나, 누르거나, 들어 올리거나, 말을 걸면 그 펫의 남은 계획은 버려진다.
+    pub fn direct(&mut self, plans: Vec<(u64, Vec<PlanStep>)>) -> usize {
+        self.clear_plans();
+        let mut accepted = 0;
+        for (id, steps) in plans
+        {
+            // 공동 행동 중인 펫은 건드리지 않는다. 공동 행동이 끝나면 계획을 시작한다.
+            let managed = self.social.manages(id);
+            let Some(pet) = self.pets.iter_mut().find(|pet| pet.id == id && !pet.departing) else {
+                continue;
+            };
+            let Some(plan) = Plan::new(steps) else {
+                continue;
+            };
+            pet.plan = Some(plan);
+            accepted += 1;
+            if !managed && pet.is_grounded()
+            {
+                let line = pet.speech.as_ref().map(|speech| speech.text.clone());
+                behavior_service::take_up(pet, &self.config);
+                // 쉬던 자세를 이어 가는 첫 단계에 말이 있으면 여기서 바로 한다. 틱 안에서 시작한 말과 똑같이 밖에 알린다.
+                if let Some(speech) = pet.speech.as_ref().filter(|speech| !line.as_ref().is_some_and(|line| Arc::ptr_eq(line, &speech.text)))
+                {
+                    note(&mut self.events, PetEvent::Spoke { id, text: speech.text.clone() });
+                }
+            }
+        }
+        accepted
+    }
+
+    /// 모든 펫의 남은 계획을 버린다. 펫은 하던 행동을 마친 뒤 다시 무작위로 고른다.
+    pub fn clear_plans(&mut self) {
+        for pet in self.pets.iter_mut()
+        {
+            pet.plan = None;
+        }
     }
 
     fn take_id(&mut self) -> u64 {
@@ -547,7 +703,7 @@ impl Colony {
 mod tests {
     use super::*;
     use crate::pet::model::config::{SecondsRange, VisitConfig};
-    use crate::pet::model::pet::{Facing, Fidget, Lounge, Outro};
+    use crate::pet::model::pet::{Facing, Fidget, Heading};
     use crate::utils::geometry::Rect;
     use crate::world::model::config::WorldConfig;
     use crate::world::model::dto::SurfaceKey;
@@ -569,6 +725,190 @@ mod tests {
         let (family, family_id) = colony.named_family(id, name).unwrap();
         colony.bind_family(id, family_id, family);
         family_id
+    }
+
+    /// 펫 한 마리가 바닥에 내려선 무리와 그 펫의 ID.
+    fn landed(population: usize) -> (Colony, u64) {
+        let mut colony = colony(population);
+        colony.populate_if_empty();
+        for _ in 0..600
+        {
+            colony.tick(1.0 / 60.0);
+        }
+        let id = colony.pets.iter().find(|pet| pet.is_grounded()).map(|pet| pet.id).unwrap();
+        (colony, id)
+    }
+
+    #[test]
+    fn a_spoken_line_stays_for_its_time_and_a_new_line_replaces_it() {
+        let (mut colony, id) = landed(1);
+        assert!(colony.say(id, "안녕", 1.0));
+        colony.tick(0.5);
+        assert_eq!(pet(&colony, id).speech.as_ref().map(|speech| &*speech.text), Some("안녕"));
+        assert!(colony.say(id, "배고파", 0.75));
+        colony.tick(0.5);
+        assert_eq!(pet(&colony, id).speech.as_ref().map(|speech| &*speech.text), Some("배고파"));
+        colony.tick(0.5);
+        assert_eq!(pet(&colony, id).speech, None);
+        assert!(!colony.say(id + 100, "없는 펫", 1.0));
+    }
+
+    #[test]
+    fn a_pet_waits_for_the_user_and_then_does_the_gesture_it_was_asked_for() {
+        let (mut colony, id) = landed(1);
+        assert!(colony.attend(id, 30.0));
+        for _ in 0..(20 * 60)
+        {
+            colony.tick(1.0 / 60.0);
+        }
+        // 기다리는 동안에는 돌아다니지 않는다(커서가 없어 킁킁거리지도 않는다).
+        assert!(matches!(pet(&colony, id).behavior, Behavior::Idle | Behavior::Fidget(_) | Behavior::Land), "{:?}", pet(&colony, id).behavior);
+        while pet(&colony, id).behavior != Behavior::Idle
+        {
+            colony.tick(1.0 / 60.0);
+        }
+        assert!(colony.gesture(id, Gesture::Lounge(Lounge::Doze)));
+        assert_eq!(pet(&colony, id).behavior, Behavior::Lounge(Lounge::Doze));
+        assert_eq!(pet(&colony, id).attention_left, 0.0);
+        // 앉아 조는 중에는 다른 몸짓을 시작하지 않는다.
+        assert!(!colony.gesture(id, Gesture::Walk));
+        assert!(!colony.gesture(id + 100, Gesture::Walk));
+        assert!(!colony.attend(id + 100, 1.0));
+    }
+
+    fn planned(gesture: Option<Gesture>, seconds: f64) -> PlanStep {
+        PlanStep { gesture, seconds, heading: Heading::Keep, line: None }
+    }
+
+    #[test]
+    fn a_plan_is_carried_out_step_by_step_and_its_line_is_reported() {
+        let (mut colony, id) = standing_pet();
+        colony.take_events();
+        let line = Speech { text: "킁킁".into(), left: 5.0 };
+        let steps = vec![PlanStep { line: Some(line.clone()), ..planned(Some(Gesture::Fidget(Fidget::Sniff)), 0.0) }, planned(None, 2.0)];
+        // 없는 펫의 계획과 단계가 없는 계획은 버린다.
+        assert_eq!(colony.direct(vec![(id, steps), (id + 100, vec![planned(None, 1.0)]), (id, Vec::new())]), 1);
+        // 서 있던 펫은 다음 틱에 첫 단계를 시작하면서 단계에 든 말을 한다.
+        colony.tick(DT);
+        assert_eq!(pet(&colony, id).behavior, Behavior::Fidget(Fidget::Sniff));
+        assert_eq!(pet(&colony, id).speech.map(|speech| speech.text), Some(line.text.clone()));
+        assert_eq!(colony.take_events(), [PetEvent::Spoke { id, text: line.text }]);
+        for _ in 0..(colony.config.fidget_seconds / DT).round() as usize + 1
+        {
+            colony.tick(DT);
+        }
+        assert_eq!((pet(&colony, id).behavior, pet(&colony, id).plan), (Behavior::Idle, None));
+        // 말풍선이 떠 있는 동안 같은 말을 다시 알리지 않는다.
+        assert!(colony.take_events().is_empty());
+    }
+
+    #[test]
+    fn touching_a_pet_drops_the_rest_of_its_plan_and_is_reported() {
+        let steps = || vec![planned(None, 20.0), planned(Some(Gesture::Fidget(Fidget::Look)), 0.0)];
+        let (mut colony, id) = standing_pet();
+        colony.take_events();
+        colony.direct(vec![(id, steps())]);
+        assert!(colony.poke(id));
+        assert_eq!((pet(&colony, id).plan, colony.take_events()), (None, vec![PetEvent::Poked(id)]));
+
+        // 들어 올리면 계획을 버리고, 내려놓았을 때 알린다.
+        colony.direct(vec![(id, steps())]);
+        let held = pet(&colony, id);
+        assert!(colony.grab(id, held.x, held.y - 10.0));
+        assert_eq!(pet(&colony, id).plan, None);
+        assert!(colony.take_events().is_empty());
+        colony.release_held();
+        assert_eq!(colony.take_events(), [PetEvent::Dropped(id)]);
+
+        // 말을 걸어도 계획을 버린다. 대화는 따로 기억되므로 알리지 않는다.
+        colony.direct(vec![(id, steps())]);
+        assert!(colony.attend(id, 10.0));
+        assert_eq!(pet(&colony, id).plan, None);
+        assert!(colony.take_events().is_empty());
+    }
+
+    #[test]
+    fn stroking_a_pet_drops_its_plan_and_is_reported_once() {
+        let (mut colony, id) = standing_pet();
+        colony.take_events();
+        colony.direct(vec![(id, vec![planned(None, 20.0), planned(None, 20.0)])]);
+        colony.tick(DT);
+        let head = head_center(&colony, id);
+        stroke_at(&mut colony, head, 2.0);
+        assert_eq!((pet(&colony, id).behavior, pet(&colony, id).plan), (Behavior::Petted, None));
+        assert_eq!(colony.take_events(), [PetEvent::Petted(id)]);
+    }
+
+    #[test]
+    fn arrivals_and_departures_are_reported_and_a_leaving_pet_takes_no_plan() {
+        let mut colony = colony(2);
+        colony.populate_if_empty();
+        let ids: Vec<u64> = colony.pets().iter().map(|pet| pet.id).collect();
+        assert_eq!(colony.take_events(), [PetEvent::Arrived(ids[0]), PetEvent::Arrived(ids[1])]);
+        assert_eq!(colony.direct(vec![(ids[0], vec![planned(None, 5.0)])]), 1);
+        assert!(colony.send_away(ids[0]));
+        assert_eq!((pet(&colony, ids[0]).plan, colony.take_events()), (None, vec![PetEvent::Departing(ids[0])]));
+        assert_eq!(colony.direct(vec![(ids[0], vec![planned(None, 5.0)])]), 0);
+    }
+
+    #[test]
+    fn a_new_plan_replaces_every_old_one() {
+        let mut colony = landed_colony();
+        let ids: Vec<u64> = colony.pets().iter().map(|pet| pet.id).collect();
+        assert_eq!(colony.direct(vec![(ids[0], vec![planned(None, 5.0)]), (ids[1], vec![planned(None, 5.0)])]), 2);
+        assert_eq!(colony.direct(vec![(ids[1], vec![planned(None, 9.0), planned(None, 9.0)])]), 1);
+        assert_eq!(pet(&colony, ids[0]).plan, None);
+        assert_eq!(pet(&colony, ids[1]).plan.map(|plan| plan.remaining()), Some(2));
+        colony.clear_plans();
+        assert!(colony.pets().iter().all(|pet| pet.plan.is_none()));
+    }
+
+    #[test]
+    fn a_resting_pet_keeps_resting_when_the_plan_starts_with_the_same_rest_and_its_line_is_reported() {
+        let (mut colony, id) = standing_pet();
+        colony.take_events();
+        colony.pets[0].behavior = Behavior::Lounge(Lounge::Sleep);
+        colony.pets[0].behavior_left = 1.0;
+        let line = Speech { text: "쿨…".into(), left: 4.0 };
+        colony.direct(vec![(id, vec![PlanStep { line: Some(line.clone()), ..planned(Some(Gesture::Lounge(Lounge::Sleep)), 60.0) }, planned(None, 3.0)])]);
+        assert_eq!((pet(&colony, id).behavior, pet(&colony, id).behavior_left), (Behavior::Lounge(Lounge::Sleep), 60.0));
+        assert_eq!(colony.take_events(), [PetEvent::Spoke { id, text: line.text }]);
+        // 계획을 이어 가는 중이라, 다음 틱에 같은 말을 또 알리지 않는다.
+        colony.tick(DT);
+        assert!(colony.take_events().is_empty());
+    }
+
+    #[test]
+    fn a_pet_that_wakes_on_its_own_is_reported_only_when_it_had_no_plan() {
+        let (mut colony, id) = standing_pet();
+        colony.take_events();
+        let nap = |colony: &mut Colony| {
+            colony.pets[0].behavior = Behavior::Lounge(Lounge::Doze);
+            colony.pets[0].behavior_left = 2.0 * DT;
+            for _ in 0..3
+            {
+                colony.tick(DT);
+            }
+            assert_eq!(pet(colony, id).behavior, Behavior::Outro(Outro::Lounge(Lounge::Doze)));
+        };
+        nap(&mut colony);
+        assert_eq!(colony.take_events(), [PetEvent::Woke(id)]);
+        // 계획대로 쉬다가 일어난 것은 알리지 않는다. 계획의 다음 단계가 이어진다.
+        colony.pets[0].plan = Plan::new(vec![planned(None, 5.0)]);
+        nap(&mut colony);
+        assert!(colony.take_events().is_empty());
+    }
+
+    #[test]
+    fn events_nobody_takes_do_not_pile_up() {
+        let mut events = Vec::new();
+        for id in 0..(EVENT_LIMIT as u64 + 5)
+        {
+            note(&mut events, PetEvent::Poked(id));
+            note(&mut events, PetEvent::Poked(id));
+        }
+        assert_eq!(events.len(), EVENT_LIMIT);
+        assert_eq!((events.first(), events.last()), (Some(&PetEvent::Poked(5)), Some(&PetEvent::Poked(EVENT_LIMIT as u64 + 4))));
     }
 
     #[test]

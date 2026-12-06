@@ -4,7 +4,7 @@ import { NameTags } from "./nameTags";
 import type { PetFrame } from "./motion";
 
 const FRAME: PetFrame = {
-    view: { id: 1, species: "rabbit", name: "솜이", nameVisible: false, topHeight: 120, x: 100, y: 200, size: 80, furColor: 0xffffff, pattern: "solid", facing: 1, pose: "idle", outro: false },
+    view: { id: 1, species: "rabbit", name: "솜이", nameVisible: false, topHeight: 120, x: 100, y: 200, size: 80, furColor: 0xffffff, pattern: "solid", facing: 1, pose: "idle", outro: false, speech: null },
     x: 100, y: 200, scaleX: 1,
 };
 

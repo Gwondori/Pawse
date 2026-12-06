@@ -21,6 +21,8 @@ pub struct HabitatConfig {
     pub click_distance: f64,
     /// 펫을 이 시간보다 오래 누르고 있으면 끌기로 보고 펫을 잡는다. 그 전에 떼면 클릭(찔림)이다.
     pub click_time: Duration,
+    /// 클릭 뒤 같은 펫의 두 번째 클릭을 기다리는 시간. 그 안에 다시 누르면 말을 건다. 시작할 때 OS의 더블클릭 간격으로 바꾼다.
+    pub double_click_time: Duration,
 }
 
 impl Default for HabitatConfig {
@@ -34,6 +36,7 @@ impl Default for HabitatConfig {
             max_step: Duration::from_millis(100),
             click_distance: 4.0,
             click_time: Duration::from_millis(250),
+            double_click_time: Duration::from_millis(500),
         }
     }
 }

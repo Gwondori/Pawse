@@ -1,5 +1,7 @@
 pub(crate) mod logger;
 
+#[cfg(desktop)]
+mod ai;
 mod core;
 #[cfg(desktop)]
 mod habitat;
@@ -139,7 +141,14 @@ pub fn run() {
             {
                 let config = settings::load(app.handle())?;
                 let actions = habitat::controller::tray::TrayActions { open_settings: settings::controller::window::request, open_log_viewer: request_log_window };
-                habitat::start(app.handle(), config, actions)?;
+                let ai_state = ai::start(app.handle())?;
+                let talk = Box::new(ai::controller::talk::ChatTalk::new(app.handle(), ai_state.clone()));
+                habitat::start(app.handle(), config, actions, talk)?;
+                // 모니터를 찾지 못해 서식지가 시작되지 않았으면 지휘할 펫도 없다.
+                if let Some(habitat_state) = app.try_state::<std::sync::Arc<habitat::HabitatState>>()
+                {
+                    ai::controller::director::start(ai_state, habitat_state.inner().clone());
+                }
             }
 
             log::info!("Application started");
@@ -163,6 +172,17 @@ pub fn run() {
             settings::controller::family::name_pet,
             settings::controller::family::rename_family,
             settings::controller::family::forget_family,
+            ai::controller::commands::get_ai_settings,
+            ai::controller::commands::set_ai_key,
+            ai::controller::commands::clear_ai_key,
+            ai::controller::commands::refresh_ai_models,
+            ai::controller::commands::set_ai_model,
+            ai::controller::commands::set_ai_prompt,
+            ai::controller::commands::set_ai_direction,
+            ai::controller::commands::clear_ai_memory,
+            ai::controller::commands::get_chat,
+            ai::controller::commands::send_chat,
+            ai::controller::window::set_chat_expanded,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

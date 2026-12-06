@@ -17,7 +17,7 @@ use crate::pet::service::colony_service::Colony;
 use crate::world::adapter::{create_dock_source, create_window_source, monitor_source};
 use crate::world::model::config::WorldConfig;
 use adapter::channel_sink::ChannelSink;
-use adapter::create_pointer_source;
+use adapter::{create_pointer_source, TalkPort};
 use adapter::overlay_window::{OverlayDisplay, WindowOverlayInput};
 use controller::tray::TrayActions;
 use model::config::HabitatConfig;
@@ -51,7 +51,7 @@ struct HabitatLoop(#[allow(dead_code)] Ticker);
 /// 서식지를 시작한다. 모니터마다 오버레이를 띄우고, 트레이를 설치하고, 시뮬레이션 루프를 돌린다.
 /// 모니터 구성은 루프가 계속 지켜보다가 바뀌면 오버레이와 펫을 새 구성에 맞춘다(service/runner.rs).
 /// 상태는 Arc<HabitatState>로 등록해 설정 창이 바꾼 수치를 적용할 수 있게 한다.
-pub fn start(app: &AppHandle, config: SimConfig, actions: TrayActions) -> tauri::Result<()> {
+pub fn start(app: &AppHandle, config: SimConfig, actions: TrayActions, talk: Box<dyn TalkPort>) -> tauri::Result<()> {
     let monitors = monitor_source::read_monitors(app)?;
     if monitors.is_empty()
     {
@@ -63,7 +63,13 @@ pub fn start(app: &AppHandle, config: SimConfig, actions: TrayActions) -> tauri:
         log::info!("모니터 {}: bounds={:?} work={:?}", monitor.index, monitor.bounds, monitor.work);
     }
 
-    let habitat_config = HabitatConfig::default();
+    let mut habitat_config = HabitatConfig::default();
+    // 두 번 누르기는 OS에 설정된 더블클릭 간격으로 판별한다. 읽을 수 없으면 기본값을 쓴다.
+    if let Some(interval) = adapter::double_click_interval()
+    {
+        habitat_config.double_click_time = interval;
+    }
+    log::info!("더블클릭 간격: {:?}", habitat_config.double_click_time);
     // 처음 펫들은 루프가 발판을 읽은 뒤 데려온다(runner.rs).
     let mut colony = Colony::new(config, monitors.clone(), rand::thread_rng().gen());
     let family_file = crate::settings::adapter::settings_file::SettingsFileStore::new(app.path().app_config_dir()?.join("family.json"));
@@ -88,6 +94,7 @@ pub fn start(app: &AppHandle, config: SimConfig, actions: TrayActions) -> tauri:
         sink,
         input: Box::new(WindowOverlayInput::new(app)),
         population: Box::new(population),
+        talk,
         display: Box::new(display),
     };
     let mut runner = Runner::new(state, ports, overlays, WorldConfig::default(), &habitat_config);

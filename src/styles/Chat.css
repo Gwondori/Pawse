@@ -1,0 +1,141 @@
+/* 대화창 전용. main.tsx가 /pet-chat 경로에서만 html에 chat-mode 클래스를 붙인다. */
+/* 창 크기는 src-tauri ai::controller::window 의 CHAT_WIDTH, CHAT_HEIGHT, CHAT_EXPANDED_HEIGHT 와 맞춘다. */
+
+html.chat-mode,
+html.chat-mode body,
+html.chat-mode #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: transparent;
+}
+
+.chat-window {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 6px;
+    width: 100%;
+    height: 100%;
+    padding: 6px;
+    font: 13px/1.45 system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    color: #f4f5f7;
+}
+
+.chat-panel {
+    border-radius: 14px;
+    background: rgba(30, 32, 36, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+/* 지난 대화. 펼쳤을 때만 보인다. */
+.chat-history {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+.chat-turn {
+    max-width: 88%;
+    padding: 5px 9px;
+    border-radius: 10px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.chat-turn.is-user {
+    align-self: flex-end;
+    background: rgba(255, 255, 255, 0.16);
+}
+
+.chat-turn.is-pet {
+    align-self: flex-start;
+    background: rgba(255, 255, 255, 0.94);
+    color: #23262b;
+}
+
+.chat-turn-pet {
+    display: block;
+    font-size: 11px;
+    opacity: 0.65;
+}
+
+.chat-empty {
+    margin: auto;
+    opacity: 0.6;
+}
+
+/* 입력란. 빈 곳을 잡고 끌면 창을 옮길 수 있다. */
+.chat-bar {
+    flex: none;
+    padding: 6px 8px 5px 12px;
+}
+
+.chat-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.chat-input {
+    flex: 1;
+    min-width: 0;
+    height: 30px;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+}
+
+.chat-input::placeholder {
+    color: rgba(244, 245, 247, 0.5);
+}
+
+.chat-button {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.chat-button:hover:not(:disabled),
+.chat-button:focus-visible {
+    background: rgba(255, 255, 255, 0.16);
+    outline: none;
+}
+
+.chat-button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.chat-status {
+    height: 17px;
+    font-size: 11px;
+    line-height: 17px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0.6;
+}
+
+.chat-status.is-error {
+    color: #ffa8a8;
+    opacity: 1;
+}

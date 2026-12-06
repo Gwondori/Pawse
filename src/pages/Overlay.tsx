@@ -4,6 +4,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { drawLayer, fitCanvas, isBobbing } from "../lib/overlay/fallbackRenderer";
 import { MotionTracker } from "../lib/overlay/motion";
 import { NameTags } from "../lib/overlay/nameTags";
+import { SpeechBubbles } from "../lib/overlay/speechBubbles";
 import { PET_SPECIES } from "../lib/overlay/spriteManifest";
 import { loadSpriteStage, type SpriteStage } from "../lib/overlay/spriteStage";
 import type { OverlaySnapshot, SurfaceView } from "../types/overlay";
@@ -24,7 +25,7 @@ function openPetMenu(event: React.MouseEvent) {
 }
 
 // 모니터 하나를 덮는 투명 오버레이.
-// Rust 스냅샷을 받아 보간하고, 스프라이트 캔버스에 펫을, 2D 캔버스에 발판(디버그)과 대체 그래픽을 그린다.
+// Rust 스냅샷을 받아 보간하고, 스프라이트 캔버스에 펫을, 2D 캔버스에 발판(디버그)과 대체 그래픽, 이름표, 말풍선을 그린다.
 function Overlay() {
     const stageRef = useRef<HTMLDivElement>(null);
     const spriteCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -41,6 +42,7 @@ function Overlay() {
 
         const tracker = new MotionTracker();
         const nameTags = new NameTags();
+        const speechBubbles = new SpeechBubbles();
         let surfaces: SurfaceView[] = [];
         let stage: SpriteStage | null = null;
         let disposed = false;
@@ -71,12 +73,14 @@ function Overlay() {
             // 그림을 불러오지 못한 종은 대체 그래픽으로 그린다.
             const fallbackFrames = sprites ? frames.filter((frame) => !sprites.covers(frame.view.species)) : frames;
             drawLayer(layer, surfaces, fallbackFrames, ratio, time);
-            const namesActive = nameTags.draw(layer, frames, ratio, time);
+            // 말하는 펫은 머리 위에 말풍선이 뜨므로 이름표를 그리지 않는다.
+            const namesActive = nameTags.draw(layer, frames.filter((frame) => !frame.view.speech), ratio, time);
+            const speechActive = speechBubbles.draw(layer, frames, ratio);
 
             // 스프라이트 펫은 가만히 있어도 숨쉬기 같은 동작이 있어 계속 그린다. 대체 그래픽은 움직일 때만 그린다.
             const spritesActive = sprites?.hasActors() ?? false;
             const fallbackActive = fallbackFrames.length > 0 && (!tracker.isSettled(time) || fallbackFrames.some((frame) => isBobbing(frame.view.pose)));
-            const keepDrawing = spritesActive || fallbackActive || namesActive;
+            const keepDrawing = spritesActive || fallbackActive || namesActive || speechActive;
             if (keepDrawing) {
                 scheduleFrame();
             } else {

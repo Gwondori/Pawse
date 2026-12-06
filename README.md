@@ -84,6 +84,64 @@ picked up with the mouse.
   그 아래 식구 이름을 고르면 그 식구를 부릅니다(이미 화면에 있는 식구는 꺼져 있습니다). 기존 펫 수 설정을 따릅니다. 식구 목록에서는 외출 중인 친구도 이름을 바꾸거나 기억에서 지울 수 있습니다.
   *지우기*는 화면의 펫을 그대로 두고 이름과 기억을 지웁니다. *돌려보내기*는 기억을 유지합니다.
   저장에 실패하면 이전 이름을 유지하고 이유를 보여 줍니다. 읽지 못한 식구 파일은 덮어쓰지 않습니다.
+- **Talking to a pet (not released yet)** — double-click a pet, or right-click
+  it and pick *말 걸기…*, and a small translucent box opens beside it. Type a
+  line and press Enter: the pet waits with a "…" bubble, then answers in a
+  speech bubble over its head, sometimes with a gesture it picked (a sniff, a
+  nap, a startled hop). The *▴* button in the box unfolds the recent
+  conversation. All pets share one conversation, and it is remembered across
+  restarts. This needs an API key from an AI provider (Claude for now), set in
+  the *AI* tab of the settings window together with a model picked from the
+  list the provider returns; without a key and a model the feature stays off
+  and a click startles the pet at once, as before. With it on, a single click
+  waits for the system's double-click time before the pet startles.
+  - The key is stored only in the OS keychain (macOS Keychain, Windows
+    Credential Manager), never in a file, and only the Rust side reads it. Make
+    a key just for pawse in the provider's console and put a spending limit on
+    it.
+  - What is sent to the provider: the built-in instructions, your extra prompt,
+    the names, species and current activity of the pets on screen, your local
+    time, and the conversation so far (the last 40 turns). Nothing about your
+    screen, your windows or your other apps is sent, and what you say is not
+    written to the log.
+  - Requests go out through the system proxy and trust the system certificate
+    store. Proxy auto-config (PAC) scripts are not read. If a request fails,
+    the bubble says so briefly and the box shows the reason.
+  - Each line you send is one request, billed by the provider to your key.
+    Models differ a lot in price, so check the provider's price list when you
+    pick one.
+- **Letting the AI direct the pets (not released yet)** — off by default. Turn
+  on *행동 지휘* in the *AI* tab and every two minutes (the interval can be set
+  from one to fifteen minutes) pawse asks the provider for a short plan for
+  every pet on screen: a list of steps such as "walk left for four seconds,
+  look around, doze for half a minute, walk over to the Maltese". Each pet does
+  its steps one after another in place of its random choices. Falling, landing,
+  being petted or picked up, and two pets greeting nose to nose stay with the
+  simulation. When a plan runs out or cannot be fetched (no network, the daily
+  limit, a refused key), pets go back to choosing at random, so they never
+  stand still waiting for an answer.
+  - Petting, clicking or picking up a pet drops the rest of its plan, and a new
+    plan is requested a few seconds later, at most one request every 30
+    seconds. A pet arriving does the same.
+  - *펫이 먼저 말을 건넨다* lets a plan carry a line or two, which a pet says
+    in a speech bubble without being asked. The setting next to it spaces these
+    out (10 minutes by default). What a pet said is added to the shared
+    conversation, so you can double-click it and answer.
+  - No plan is requested while the cursor has not moved for five minutes, while
+    you are talking to a pet, or after the daily limit (300 requests by
+    default) is reached. The tab shows how many requests and tokens were used
+    today and in total. It does not show money, because prices differ by model.
+  - Sent in addition to what a conversation sends: which pets are standing
+    together, what just happened (a pet was petted, clicked, picked up, came,
+    left or woke up, or you came back), and the last few lines of the
+    conversation. Still nothing about your screen, your windows or your other
+    apps.
+  - It needs a model that can answer in a fixed JSON shape (structured
+    outputs); the tab says so when the chosen model cannot. When the interval
+    is under five minutes, the instructions at the start of each request are
+    marked for the provider's prompt cache, so later requests can read them
+    back at the cheaper cached rate on models where they are long enough to be
+    cached.
 - **Settings** — the *기본* tab turns launching at login on or off, sets how
   many pets come along at launch, and sets how many pets come and go on their
   own and how often. The *고급* tab lists every simulation value

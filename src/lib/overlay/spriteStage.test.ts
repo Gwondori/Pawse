@@ -58,7 +58,7 @@ function fakeStage(pick?: (count: number) => number): { stage: SpriteStage; draw
 
 function pet(pose: PetPose, x = 100, scaleX = 1, outro = false, species: PetSpecies = "rabbit", id = 1): PetFrame {
     return {
-        view: { id, name: null, nameVisible: false, topHeight: 60, species, x, y: 300, size: SIZE, furColor: 0xffffff, pattern: "solid", facing: scaleX, pose, outro },
+        view: { id, name: null, nameVisible: false, topHeight: 60, species, x, y: 300, size: SIZE, furColor: 0xffffff, pattern: "solid", facing: scaleX, pose, outro, speech: null },
         x,
         y: 300,
         scaleX,

@@ -85,6 +85,9 @@ pub fn spawn_founder(id: u64, species: Species, monitors: &[MonitorArea], surfac
         footing: Footing::Airborne { vx: 0.0, vy: 0.0 },
         curiosity_cooldown: 0.0,
         departing: false,
+        speech: None,
+        attention_left: 0.0,
+        plan: None,
         family_id: None,
     })
 }
@@ -265,6 +268,9 @@ pub fn spawn_entering(id: u64, species: Species, entrance: Entrance, config: &Si
         footing: Footing::Airborne { vx: 0.0, vy: 0.0 },
         curiosity_cooldown: 0.0,
         departing: false,
+        speech: None,
+        attention_left: 0.0,
+        plan: None,
         family_id: None,
     };
     match entrance
@@ -389,6 +395,9 @@ mod tests {
             footing: Footing::Grounded { surface: SurfaceKey::Ground(0) },
             curiosity_cooldown: 0.0,
             departing: false,
+            speech: None,
+            attention_left: 0.0,
+            plan: None,
             family_id: None,
         }
     }

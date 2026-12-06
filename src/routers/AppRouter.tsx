@@ -4,10 +4,12 @@ import { MantineProvider } from "@mantine/core";
 import "@mantine/core/styles.css";
 import "../styles/App.css";
 import "../styles/Overlay.css";
+import "../styles/Chat.css";
 
 import Home from "../pages/Home";
 import LogViewer from "../pages/LogViewer";
 import Overlay from "../pages/Overlay";
+import PetChat from "../pages/PetChat";
 import PetName from "../pages/PetName";
 import Settings from "../pages/Settings";
 
@@ -17,6 +19,8 @@ export const OVERLAY_PATH = "/overlay";
 export const SETTINGS_PATH = "/settings";
 // src-tauri settings::controller::family::PET_NAME_ROUTE 와 일치해야 한다.
 export const PET_NAME_PATH = "/pet-name";
+// src-tauri ai::controller::window::CHAT_ROUTE 와 일치해야 한다.
+export const PET_CHAT_PATH = "/pet-chat";
 
 interface RouteConfig {
     path: string;
@@ -44,6 +48,7 @@ export default function AppRouter() {
                     <Route path={OVERLAY_PATH} element={<Overlay />} />
                     <Route path={SETTINGS_PATH} element={<Settings />} />
                     <Route path={PET_NAME_PATH} element={<PetName />} />
+                    <Route path={PET_CHAT_PATH} element={<PetChat />} />
                 </Routes>
             </BrowserRouter>
         </MantineProvider>

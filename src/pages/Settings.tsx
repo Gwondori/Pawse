@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { Accordion, Alert, Badge, Button, Container, Group, Loader, Popover, Stack, Switch, Tabs, Text } from "@mantine/core";
 
+import AiPanel from "../components/settings/AiPanel";
 import FamilyPanel from "../components/settings/FamilyPanel";
 import FieldInput from "../components/settings/FieldInput";
 import { isChanged } from "../lib/settings/fieldFormat";
@@ -9,6 +11,8 @@ import type { GroupView, SettingsView } from "../types/settings";
 
 // 기본 탭에 보이는 묶음. 나머지는 고급 탭에 보인다.
 const START_GROUP = "start";
+// 탭 이름. 창을 열 때 주소의 tab 값으로 먼저 보일 탭을 고를 수 있다. "ai"는 src-tauri ai::controller::window::SETTINGS_AI_TAB 와 일치해야 한다.
+const TABS = ["basic", "advanced", "family", "ai"];
 
 function errorText(error: unknown): string {
     return typeof error === "string" ? error : String(error);
@@ -19,6 +23,9 @@ function changedCount(group: GroupView): number {
 }
 
 export default function Settings() {
+    const [params] = useSearchParams();
+    const requestedTab = params.get("tab") ?? "";
+    const firstTab = TABS.includes(requestedTab) ? requestedTab : TABS[0];
     const [view, setView] = useState<SettingsView | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [autostartBusy, setAutostartBusy] = useState(false);
@@ -94,11 +101,12 @@ export default function Settings() {
 
     return (
         <Container size="sm" py="md">
-            <Tabs defaultValue="basic">
+            <Tabs defaultValue={firstTab}>
                 <Tabs.List>
                     <Tabs.Tab value="basic">기본</Tabs.Tab>
                     <Tabs.Tab value="advanced">고급</Tabs.Tab>
                     <Tabs.Tab value="family">식구 목록</Tabs.Tab>
+                    <Tabs.Tab value="ai">AI</Tabs.Tab>
                 </Tabs.List>
 
                 <Tabs.Panel value="basic" pt="md">
@@ -186,6 +194,9 @@ export default function Settings() {
                 </Tabs.Panel>
                 <Tabs.Panel value="family" pt="md" keepMounted={false}>
                     <FamilyPanel />
+                </Tabs.Panel>
+                <Tabs.Panel value="ai" pt="md" keepMounted={false}>
+                    <AiPanel />
                 </Tabs.Panel>
             </Tabs>
 

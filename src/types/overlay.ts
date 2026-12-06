@@ -37,6 +37,8 @@ export interface PetView {
     pose: PetPose;
     // 자세를 끝내는 마무리 동작(눈 뜨기, 일어나기) 중이다. 애니메이션의 outro 칸을 한 번 재생한다.
     outro: boolean;
+    // 지금 하는 말. 머리 위 말풍선으로 그린다. 말이 없으면 null이다.
+    speech: string | null;
 }
 
 export interface SurfaceView {

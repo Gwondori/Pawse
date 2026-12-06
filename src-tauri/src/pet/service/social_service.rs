@@ -456,7 +456,7 @@ fn follow_gap(first: &Pet, second: &Pet, config: &SimConfig) -> f64 {
 
 /// 코 인사를 시작하는 두 개체 중심 사이의 가장 먼 거리. 토끼 둘이면 body_size * greeting_ratio 그대로다.
 /// 몸이 넓은 종은 그 거리 안으로 들어올 수 없으므로, 몸과 몸 사이의 틈이 토끼 둘일 때와 같도록 넓어진 몸폭의 절반씩을 더한다.
-fn greeting_reach(first: &Pet, second: &Pet, config: &SimConfig) -> f64 {
+pub fn greeting_reach(first: &Pet, second: &Pet, config: &SimConfig) -> f64 {
     config.body_size * config.social.greeting_ratio + ((first.species.body_size(config) + second.species.body_size(config)) / 2.0 - config.body_size)
 }
 

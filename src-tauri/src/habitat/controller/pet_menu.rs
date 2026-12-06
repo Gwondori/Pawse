@@ -13,6 +13,7 @@ use crate::habitat::HabitatState;
 /// 돌려보내기 항목 ID 접두어. 뒤에 펫 ID가 붙는다. 메뉴 이벤트는 트레이 메뉴와 함께 들어오므로 이것으로 가린다.
 const SEND_AWAY_PREFIX: &str = "pet-send-away:";
 const NAME_PREFIX: &str = "pet-name:";
+const TALK_PREFIX: &str = "pet-talk:";
 
 /// 커서 아래 펫의 메뉴를 띄운다. 펫이 없으면(그사이 지나갔으면) 아무것도 하지 않는다.
 /// 메뉴가 열려 있는 동안 루프가 멈추지 않도록 무리 잠금은 메뉴를 띄우기 전에 푼다.
@@ -38,8 +39,10 @@ pub async fn open_pet_menu(window: WebviewWindow, state: State<'_, Arc<HabitatSt
         "이름 짓기…"
     };
     let rename = MenuItem::with_id(app, format!("{}{}", NAME_PREFIX, id), rename_label, true, None::<&str>).map_err(|error| error.to_string())?;
+    // 키나 모델이 아직 없으면 대화창 대신 설정 창의 AI 탭이 열린다.
+    let talk = MenuItem::with_id(app, format!("{}{}", TALK_PREFIX, id), "말 걸기…", true, None::<&str>).map_err(|error| error.to_string())?;
     let separator = PredefinedMenuItem::separator(app).map_err(|error| error.to_string())?;
-    let menu = Menu::with_items(app, &[&title, &separator, &rename, &send_away]).map_err(|error| error.to_string())?;
+    let menu = Menu::with_items(app, &[&title, &separator, &talk, &rename, &send_away]).map_err(|error| error.to_string())?;
     window.popup_menu(&menu).map_err(|error| {
         log::warn!("펫 메뉴를 띄우지 못했다: {}", error);
         error.to_string()
@@ -52,6 +55,11 @@ pub fn install(app: &AppHandle, state: Arc<HabitatState>) {
         if let Some(id) = event.id().as_ref().strip_prefix(NAME_PREFIX).and_then(|id| id.parse::<u64>().ok())
         {
             crate::settings::controller::family::request_name(app, id);
+            return;
+        }
+        if let Some(id) = event.id().as_ref().strip_prefix(TALK_PREFIX).and_then(|id| id.parse::<u64>().ok())
+        {
+            crate::ai::controller::window::request_chat(app, id);
             return;
         }
         let Some(id) = event.id().as_ref().strip_prefix(SEND_AWAY_PREFIX).and_then(|id| id.parse::<u64>().ok()) else {

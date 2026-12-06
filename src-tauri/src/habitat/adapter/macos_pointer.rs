@@ -15,6 +15,15 @@ extern "C" {
 
 pub struct MacPointerSource;
 
+/// 시스템 설정의 더블클릭 간격(NSEvent.doubleClickInterval).
+pub fn double_click_interval() -> Option<std::time::Duration> {
+    use objc2::{class, msg_send};
+
+    // SAFETY: 인자 없이 초 단위 실수를 돌려주는 NSEvent의 클래스 메서드다. AppKit은 tao가 이미 불러 두었다.
+    let seconds: f64 = unsafe { msg_send![class!(NSEvent), doubleClickInterval] };
+    (seconds.is_finite() && seconds > 0.0).then(|| std::time::Duration::from_secs_f64(seconds))
+}
+
 impl PointerSource for MacPointerSource {
     fn read(&mut self) -> Option<PointerState> {
         let source = CGEventSource::new(CGEventSourceStateID::CombinedSessionState).ok()?;

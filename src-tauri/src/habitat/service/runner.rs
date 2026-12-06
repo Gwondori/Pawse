@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use crate::core::interval::Interval;
-use crate::habitat::adapter::{DisplayPort, OverlayInput, PointerSource, PopulationListener, SnapshotSink};
+use crate::habitat::adapter::{DisplayPort, OverlayInput, PointerSource, PopulationListener, SnapshotSink, TalkPort};
 use crate::habitat::model::config::HabitatConfig;
 use crate::habitat::model::dto::{OverlayBinding, OverlaySnapshot, PopulationView};
 use crate::habitat::model::input::PointerState;
@@ -26,6 +26,7 @@ pub struct RunnerPorts {
     pub sink: Arc<dyn SnapshotSink>,
     pub input: Box<dyn OverlayInput>,
     pub population: Box<dyn PopulationListener>,
+    pub talk: Box<dyn TalkPort>,
     pub display: Box<dyn DisplayPort>,
 }
 
@@ -95,6 +96,7 @@ impl Runner {
         };
         let pointer = self.ports.pointer.read();
 
+        let talk_enabled = self.ports.talk.enabled();
         let show_surfaces = self.state.show_surfaces.load(Ordering::Relaxed);
         let (snapshots, hovering, menu): (Vec<(String, OverlaySnapshot)>, bool, PopulationView) = {
             let mut colony = self.state.colony();
@@ -113,7 +115,7 @@ impl Runner {
             {
                 colony.populate_if_empty();
             }
-            let hovering = self.tracker.update(&mut colony, pointer, dt);
+            let hovering = self.tracker.update(&mut colony, pointer, dt, talk_enabled);
             colony.tick(dt);
             let snapshots = self
                 .overlays
@@ -133,6 +135,11 @@ impl Runner {
         };
 
         self.update_interactive(pointer.filter(|_| hovering));
+        // 대화창을 여는 일은 무리 잠금을 쓰므로 잠금을 푼 뒤에 한다.
+        if let Some(id) = self.tracker.take_talk_request()
+        {
+            self.ports.talk.open(id);
+        }
         // 트레이 메뉴 갱신은 메인 스레드를 기다리므로 무리 잠금을 푼 뒤에 한다. 메인 스레드의 메뉴 처리도 무리 잠금을 쓴다.
         if self.menu.as_ref() != Some(&menu)
         {
@@ -253,6 +260,16 @@ mod tests {
         fn population_changed(&self, _view: &PopulationView) {}
     }
 
+    struct NoTalk;
+
+    impl TalkPort for NoTalk {
+        fn enabled(&self) -> bool {
+            false
+        }
+
+        fn open(&self, _pet_id: u64) {}
+    }
+
     /// 읽을 때마다 reads의 다음 구성을 돌려주는 가짜 화면. 다 쓰면 마지막 구성을 되풀이한다.
     struct FakeDisplay {
         reads: VecDeque<Vec<MonitorArea>>,
@@ -295,6 +312,7 @@ mod tests {
             sink: Arc::new(FakeSink(record.clone())),
             input: Box::new(NoInput),
             population: Box::new(NoPopulation),
+            talk: Box::new(NoTalk),
             display: Box::new(FakeDisplay { reads: reads.into(), ready: None, record: record.clone() }),
         };
         let config = HabitatConfig { monitor_poll_interval: Duration::from_millis(50), monitor_settle_reads: 2, ..HabitatConfig::default() };
