@@ -84,7 +84,7 @@ picked up with the mouse.
   그 아래 식구 이름을 고르면 그 식구를 부릅니다(이미 화면에 있는 식구는 꺼져 있습니다). 기존 펫 수 설정을 따릅니다. 식구 목록에서는 외출 중인 친구도 이름을 바꾸거나 기억에서 지울 수 있습니다.
   *지우기*는 화면의 펫을 그대로 두고 이름과 기억을 지웁니다. *돌려보내기*는 기억을 유지합니다.
   저장에 실패하면 이전 이름을 유지하고 이유를 보여 줍니다. 읽지 못한 식구 파일은 덮어쓰지 않습니다.
-- **Talking to a pet (not released yet)** — double-click a pet, or right-click
+- **Talking to a pet** — double-click a pet, or right-click
   it and pick *말 걸기…*, and a small translucent box opens beside it. Type a
   line and press Enter: the pet waits with a "…" bubble, then answers in a
   speech bubble over its head, sometimes with a gesture it picked (a sniff, a
@@ -110,7 +110,7 @@ picked up with the mouse.
   - Each line you send is one request, billed by the provider to your key.
     Models differ a lot in price, so check the provider's price list when you
     pick one.
-- **Letting the AI direct the pets (not released yet)** — off by default. Turn
+- **Letting the AI direct the pets** — off by default. Turn
   on *행동 지휘* in the *AI* tab and every two minutes (the interval can be set
   from one to fifteen minutes) pawse asks the provider for a short plan for
   every pet on screen: a list of steps such as "walk left for four seconds,
