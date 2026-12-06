@@ -441,7 +441,13 @@ AI 행동 지휘 (ai/controller/director.rs, 1초마다 도는 비동기 루프.
 
 ## 현재 상태
 
-- v0.9.0으로 낸다(2026-12-06): AI 대화와 행동 지휘·먼저 말 걸기(아래 두 항목)를 담는다. 기능 커밋 `923f5c8`, 문서 커밋 `47ba0e6`. 릴리스 노트는 `docs/release-notes/v0.9.0.md`.
+- v0.9.0 배포 완료(2026-12-06 밤): AI 대화와 행동 지휘·먼저 말 걸기(아래 두 항목)를 담았다. 기능 커밋 `923f5c8`, 문서 커밋 `47ba0e6`, 릴리스 커밋 `fbe7301`(태그 `v0.9.0`). 릴리스 노트는 `docs/release-notes/v0.9.0.md`.
+  `main`에서 `--targets macos,windows --notary-profile developer-id-notary --docker-context colima-rosetta --allow-dirty`로 빌드하고(커밋하지 않는 그림 폴더 셋이 있어 `--allow-dirty`),
+  `--targets macos,windows --no-build --upload --notes-file docs/release-notes/v0.9.0.md --allow-dirty`로 [Gitea 릴리스](https://git.gwondori.org/Public/Pawse/releases/tag/v0.9.0)에
+  설치 파일 2개(dmg 46MB, exe 44MB)와 `.sha256` 2개, 노트 본문을 올렸다.
+  - 확인한 것: `cargo test` 297개, `npx vitest run` 130개, `npx tsc --noEmit -p .`, Windows 대상 `cargo check --all-targets` 통과(경고 없음). 빌드와 업로드의 종료 코드 0(공증 포함).
+    다시 내려받은 파일 4개의 해시가 로컬·`.sha256`과 같고, 원격 태그가 `fbe7301`이고, 본문이 노트 파일과 같다. dmg는 공증 표 검사 통과, `spctl`이 "accepted, source=Notarized Developer ID", 안의 앱은 버전 0.9.0이고 AI 코드가 들어 있다.
+    서명한 앱은 띄워 보지 않았다(사용자의 설정에 행동 지휘가 켜져 있어, 띄우면 사용자의 키로 요청이 나간다).
   - 실제 서버 확인(2026-12-06, 사용자의 개발 실행과 사용자의 키, 모델은 사용자가 고른 Claude Haiku 5.5. 나는 로그와 `ai-usage.json`의 수만 봤다):
     - 대화(20:36): 키 저장과 함께 모델 목록 14개를 받았고, 말 3번에 답 3번이 왔다(입력 1,430~1,583토큰, 출력 49~65토큰, 1~2.4초).
     - 행동 지휘(23:15): 켠 지 14초 뒤 첫 요청(동물 2마리, 말 허락), 2.6초 뒤 답(입력 559토큰 + 캐시에 씀 2,577, 출력 232). 단계 10개와 말 2마디를 넘겼고 펫이 그 말을 3초 뒤와 27초 뒤에 했다.
