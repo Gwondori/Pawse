@@ -394,11 +394,16 @@ installers left there would end up inside the next build's binary.
 The Gitea repository is the source; a GitHub repository can follow it as a
 read-only copy.
 
+- **The GitHub repository** has to be created empty and with the **SHA-1** hash
+  algorithm. GitHub also offers SHA-256 when a repository is created, and a
+  SHA-1 repository cannot be pushed into one of those ("the receiving end does
+  not support this repository's hash algorithm").
 - **Code and tags** go through Gitea's push mirror (repository *Settings →
   Repository → Mirror Settings*): enter the GitHub repository URL, open
   **Authorization** and put the GitHub user name and a personal access token
-  (classic, with `public_repo` and `workflow`) in the user name and password
-  fields, tick **Sync when commits are pushed**, and add the mirror. The mirror
+  (classic, with `repo` and `workflow`) in the user name and password fields,
+  tick **Sync when commits are pushed**, and add the mirror. Check that the
+  browser did not fill those two fields with your Gitea login. The mirror
   force-pushes, so anything changed directly on GitHub is overwritten.
 - **Releases** are not carried by the push mirror. `.github/workflows/mirror-releases.yml`
   runs on the GitHub side and copies them with `scripts/mirror-releases.mjs`:
